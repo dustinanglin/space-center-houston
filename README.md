@@ -33,3 +33,8 @@ drops, the host can text a code word (listed in Mission Control) and the crew ty
 Photos go by ordinary text message and never touch the server. The server stores the ship name, call signs and progress.
 
 Fonts: Bungee, Barlow Condensed (SIL Open Font License) and Special Elite (Apache License 2.0), from Fontsource.
+
+### Without wrangler
+
+`node deploy/build.js` writes `deploy/worker.bundle.js`, one small module that can be uploaded through the Cloudflare
+API with `DB`, `HOST_KEY` and `COMMIT` set. It copies the files in `public/` from this repo at that commit.
