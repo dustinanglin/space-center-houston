@@ -3,8 +3,12 @@
   "name": "jsc713",
   "main": "src/worker.js",
   "compatibility_date": "2026-12-01",
-  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": ["/api/*"] },
-  "routes": [{ "pattern": "jsc713.anglinvibe.app", "custom_domain": true }],
+  "assets": { "directory": "./public", "base_path": "/jsc", "binding": "ASSETS", "run_worker_first": ["/jsc", "/jsc/api/*"] },
+  // Routes for this one path only. Whatever else runs on space.anglinvibe.app keeps every other address.
+  "routes": [
+    { "pattern": "space.anglinvibe.app/jsc", "zone_name": "anglinvibe.app" },
+    { "pattern": "space.anglinvibe.app/jsc/*", "zone_name": "anglinvibe.app" }
+  ],
   // Replace with the id printed by: npx wrangler d1 create jsc713
   "d1_databases": [{ "binding": "DB", "database_name": "jsc713", "database_id": "REPLACE_ME" }]
 }

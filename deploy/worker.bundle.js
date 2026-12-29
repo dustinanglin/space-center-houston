@@ -62,6 +62,7 @@ async function handleApi(request, env, path) {
 // It copies each file once from this repo, at one fixed commit, into D1, then always serves the D1 copy.
 // Needs: DB (D1), HOST_KEY (secret), COMMIT (plain text variable with a full commit id).
 
+const BASE = '/jsc';
 const REPO = 'dustinanglin/space-center-houston';
 const MIME = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', svg: 'image/svg+xml', woff2: 'font/woff2' };
 const OK = /^\/(index\.html|control\.html|sw\.js|icon\.svg|(css|js|fonts)\/[\w-]+\.(css|js|woff2))$/;
@@ -80,7 +81,10 @@ async function asset(env, path) {
 
 export default {
   async fetch(request, env) {
-    let { pathname } = new URL(request.url);
+    let { pathname, search } = new URL(request.url);
+    if (pathname === BASE) return new Response(null, { status: 302, headers: { location: `${BASE}/${search}` } });
+    if (!pathname.startsWith(BASE + '/')) return new Response('Lost in space', { status: 404 });
+    pathname = pathname.slice(BASE.length);
     try {
       if (pathname.startsWith('/api/')) return await handleApi(request, env, pathname.slice(5));
       if (pathname === '/') pathname = '/index.html';

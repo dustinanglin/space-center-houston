@@ -19,7 +19,10 @@ const TYPES = { html: 'text/html', js: 'text/javascript', css: 'text/css', svg: 
 export function serve(port = 8787, key = 'test') {
   const env = { DB: fakeD1(), HOST_KEY: key };
   return new Promise(ok => { const s = http.createServer(async (q, r) => {
-    const path = new URL(q.url, 'http://x').pathname;
+    let path = new URL(q.url, 'http://x').pathname;
+    if (path === '/jsc') { r.writeHead(302, { location: '/jsc/' }); return r.end(); }
+    if (!path.startsWith('/jsc/')) { r.writeHead(404); return r.end(); }
+    path = path.slice(4);
     if (path.startsWith('/api/')) {
       let body = ''; for await (const c of q) body += c;
       const res = await handleApi(new Request('http://x' + path, { method: q.method, headers: q.headers, body: q.method === 'POST' ? body : undefined }), env, path.slice(5));
@@ -29,4 +32,4 @@ export function serve(port = 8787, key = 'test') {
     try { const d = await readFile(new URL('../public' + f, import.meta.url)); r.writeHead(200, { 'content-type': TYPES[f.split('.').pop()] || 'text/plain' }); r.end(d); } catch { r.writeHead(404); r.end(); }
   }).listen(port, () => ok(s)); });
 }
-if (process.argv[1]?.endsWith('dev-server.js')) { await serve(); console.log('Game: http://localhost:8787   Mission Control: http://localhost:8787/control (passcode: test)'); }
+if (process.argv[1]?.endsWith('dev-server.js')) { await serve(); console.log('Game: http://localhost:8787/jsc/   Mission Control: http://localhost:8787/jsc/control (passcode: test)'); }

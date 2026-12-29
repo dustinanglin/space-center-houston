@@ -3,8 +3,10 @@
 A phone game for touring Space Center Houston. A two-person crew crash-lands on planet JSC-713 and rebuilds
 their rocket by finding real exhibits. A host runs Mission Control from another phone.
 
-- `/` is the players' game.
-- `/control` is Mission Control: approve photos, give parts, send hints and messages, trigger master alarms, clear for launch.
+It is served from `/jsc` on a shared hostname, so all links in `public/` must stay relative.
+
+- `/jsc/` is the players' game.
+- `/jsc/control` is Mission Control: approve photos, give parts, send hints and messages, trigger master alarms, clear for launch.
 
 ## Change the game
 
@@ -15,15 +17,24 @@ After changing any file in `public/`, bump `VERSION` in `public/sw.js`.
 
 Needs Node 22 or later, and nothing to install.
 
-    npm run dev     # http://localhost:8787, passcode "test"
+    npm run dev     # http://localhost:8787/jsc/, passcode "test"
     npm test
 
 ## Deploy to Cloudflare
+
+Merging to the default branch publishes the game through `.github/workflows/publish.yml`. It needs the repository
+secrets `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` and `HOST_KEY` (the Mission Control passcode).
+
+To deploy by hand instead:
 
     npx wrangler d1 create jsc713              # put the id in wrangler.jsonc
     npx wrangler d1 execute jsc713 --remote --file schema.sql
     npx wrangler secret put HOST_KEY           # the Mission Control passcode
     npx wrangler deploy
+
+It runs on the routes `space.anglinvibe.app/jsc` and `/jsc/*` only. The hostname needs a proxied DNS record.
+To use another path, change `BASE` in `src/worker.js` and `deploy/from-github.js`, and the paths in `wrangler.jsonc`.
+Needs Wrangler 4.148.0 or later.
 
 ## How it copes with bad signal
 
