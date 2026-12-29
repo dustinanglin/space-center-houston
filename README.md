@@ -32,7 +32,7 @@ To deploy by hand instead:
     npx wrangler secret put HOST_KEY           # the Mission Control passcode
     npx wrangler deploy
 
-It runs on the routes `space.anglinvibe.app/jsc` and `/jsc/*` only. The hostname needs a proxied DNS record.
+It runs on the routes `space.anglinvibes.app/jsc` and `/jsc/*` only. The hostname needs a proxied DNS record.
 To use another path, change `BASE` in `src/worker.js` and `deploy/from-github.js`, and the paths in `wrangler.jsonc`.
 Needs Wrangler 4.148.0 or later.
 
