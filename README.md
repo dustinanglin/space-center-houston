@@ -22,6 +22,11 @@ Needs Node 22 or later, and nothing to install.
 
 ## Deploy to Cloudflare
 
+Merging to the default branch publishes the game through `.github/workflows/publish.yml`. It needs the repository
+secrets `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` and `HOST_KEY` (the Mission Control passcode).
+
+To deploy by hand instead:
+
     npx wrangler d1 create jsc713              # put the id in wrangler.jsonc
     npx wrangler d1 execute jsc713 --remote --file schema.sql
     npx wrangler secret put HOST_KEY           # the Mission Control passcode
