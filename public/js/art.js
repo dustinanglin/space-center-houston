@@ -1,0 +1,142 @@
+// All artwork is inline SVG so it works offline and stays sharp.
+const C = { ink:'#13212b', cream:'#f3e6c8', cream2:'#d9c49a', rust:'#d9502b', rust2:'#a93a1f', gold:'#f2b134', teal:'#2f8f8b', teal2:'#1c5f63', steel:'#8fa3a5', brass:'#b8863b' };
+
+// deterministic scatter, so the sky never jumps between renders
+function rnd(seed) { let s = seed; return () => (s = (s * 16807) % 2147483647) / 2147483647; }
+export function stars(n, w, h, seed = 7) {
+  const r = rnd(seed); let o = '';
+  for (let i = 0; i < n; i++) {
+    const tw = i % 4 === 0;
+    o += `<circle ${tw ? `class="twinkle" style="animation-delay:-${(r() * 4).toFixed(1)}s"` : ''} cx="${(r() * w).toFixed(0)}" cy="${(r() * h).toFixed(0)}" r="${(0.5 + r() * 1.3).toFixed(1)}" fill="#fff4d6" opacity="${(0.35 + r() * 0.6).toFixed(2)}"/>`;
+  }
+  return o;
+}
+
+export const HULL = 'M200 112C236 158 264 228 264 300C264 350 250 390 240 416L160 416C150 390 136 350 136 300C136 228 164 158 200 112Z';
+
+/** The ship. `have` is a Set of slots that are repaired. ghost draws outlines for missing pieces. */
+export function shipSVG(have, { ghost = true, flame = false, id = 's' } = {}) {
+  const has = s => have.has(s);
+  const g = (slot, d) => !has(slot) && ghost ? `<path d="${d}" class="ghost"/>` : '';
+  const finL = 'M143 338C104 356 84 398 80 452L104 440L157 408Z';
+  const finR = 'M257 338C296 356 316 398 320 452L296 440L243 408Z';
+  const lit = has('power');
+  return `
+  <defs>
+    <linearGradient id="${id}h" x1="0" x2="1"><stop offset="0" stop-color="#b9a77f"/><stop offset=".28" stop-color="#fbf1d8"/><stop offset=".62" stop-color="#ead9b2"/><stop offset="1" stop-color="#9c8759"/></linearGradient>
+    <linearGradient id="${id}r" x1="0" x2="1"><stop offset="0" stop-color="${C.rust2}"/><stop offset=".3" stop-color="#ef7448"/><stop offset=".65" stop-color="${C.rust}"/><stop offset="1" stop-color="#84290f"/></linearGradient>
+    <linearGradient id="${id}m" x1="0" x2="1"><stop offset="0" stop-color="#4c5b60"/><stop offset=".35" stop-color="#c8d2cf"/><stop offset="1" stop-color="#3c4a50"/></linearGradient>
+    <clipPath id="${id}c"><path d="${HULL}"/></clipPath>
+  </defs>
+  ${flame ? `<g class="flame"><path d="M168 440Q200 640 232 440Z" fill="${C.rust}"/><path d="M178 440Q200 580 222 440Z" fill="${C.gold}"/><path d="M188 440Q200 520 212 440Z" fill="#fff8e0"/></g>` : ''}
+  ${has('boosters') ? [96, 276].map(x => `<g><path d="M${x} 330Q${x + 14} 286 ${x + 28} 330V430H${x}Z" fill="url(#${id}r)"/><rect x="${x}" y="352" width="28" height="8" fill="${C.cream}"/><path d="M${x + 4} 430h20l5 14h-30Z" fill="url(#${id}m)"/></g>`).join('') : ''}
+  ${has('legs') ? `<g stroke="${C.steel}" stroke-width="7" stroke-linecap="round" fill="none"><path d="M168 398L122 486M232 398L278 486"/><path d="M160 440L190 412M240 440L210 412" stroke-width="4"/></g><g fill="${C.brass}"><rect x="102" y="483" width="38" height="8" rx="4"/><rect x="260" y="483" width="38" height="8" rx="4"/></g>` : g('legs', 'M168 398L122 486H104M232 398L278 486H296')}
+  ${has('engine') ? `<g><path d="M174 414H226L240 452H160Z" fill="url(#${id}m)"/><path d="M167 434H233" stroke="${C.ink}" stroke-width="2" opacity=".5"/><ellipse cx="200" cy="452" rx="40" ry="6" fill="${C.ink}"/><ellipse class="pilot" cx="200" cy="452" rx="26" ry="4" fill="${C.gold}"/></g>` : g('engine', 'M174 418H226L240 452H160Z')}
+  ${has('wings') ? `<path d="${finL}" fill="url(#${id}r)"/><path d="${finR}" fill="url(#${id}r)"/><path d="M98 412L139 378M302 412L261 378" stroke="${C.cream}" stroke-width="5" opacity=".9"/>` : g('wings', finL) + g('wings', finR)}
+  <path d="${HULL}" fill="url(#${id}h)"/>
+  <g clip-path="url(#${id}c)">
+    <path d="M120 100H280V186Q200 206 120 186Z" fill="url(#${id}r)"/>
+    <path d="M120 192Q200 212 280 192" stroke="${C.gold}" stroke-width="6" fill="none"/>
+    <path d="M120 318Q200 338 280 318V336Q200 356 120 336Z" fill="${C.teal}"/>
+    <path d="M120 343Q200 363 280 343" stroke="${C.gold}" stroke-width="4" fill="none"/>
+    <path d="M120 392Q200 410 280 392V420H120Z" fill="${C.teal2}"/>
+    <g stroke="${C.ink}" stroke-width="1" opacity=".28" fill="none"><path d="M120 300Q200 318 280 300M172 200V420M228 200V420"/></g>
+    ${has('shield')
+      ? `<g><path d="M222 350L268 340V392L226 398Z" fill="${C.brass}"/><g fill="#6b4a1c"><path d="M226 354l12-3v11l-12 3zM241 350l12-3v11l-12 3zM227 370l12-3v11l-12 3zM242 366l12-3v11l-12 3zM229 385l12-3v9l-12 3z" opacity=".55"/></g></g>`
+      : `<g><path d="M216 352L236 344L244 352L268 338V398L246 392L232 401L222 388L226 374Z" fill="${C.ink}"/><path d="M230 358V392M246 352V392M222 372H264" stroke="#5d4a35" stroke-width="3"/><path class="spark" d="M236 366l6 6-4 3 7 8" stroke="${C.gold}" stroke-width="2" fill="none"/></g>`}
+    ${has('wings') && has('shield') && has('power') ? '' : `<path d="M150 226l12 10-6 9 14 12M158 372l10-12 2 14" stroke="${C.ink}" stroke-width="2" fill="none" opacity=".6"/><ellipse cx="156" cy="290" rx="16" ry="24" fill="${C.ink}" opacity=".14"/>`}
+  </g>
+  ${has('fuel') ? `<g><rect x="150" y="262" width="12" height="50" rx="6" fill="${C.ink}" stroke="${C.brass}" stroke-width="2"/><rect class="fuel" x="152.5" y="270" width="7" height="39" rx="3.5" fill="#ff7a45"/></g>` : g('fuel', 'M150 268a6 6 0 0 1 12 0v38a6 6 0 0 1-12 0Z')}
+  ${has('air') ? `<g><rect x="250" y="262" width="24" height="42" rx="8" fill="url(#${id}m)" stroke="${C.ink}" stroke-width="1"/><path d="M255 274h14M255 282h14M255 290h14" stroke="${C.ink}" stroke-width="2"/><circle class="puff" cx="280" cy="262" r="6" fill="#fff"/><circle class="puff p2" cx="280" cy="262" r="5" fill="#fff"/></g>` : g('air', 'M250 270a8 8 0 0 1 8-8h8a8 8 0 0 1 8 8v26a8 8 0 0 1-8 8h-8a8 8 0 0 1-8-8Z')}
+  <circle cx="200" cy="256" r="35" fill="${C.brass}"/><circle cx="200" cy="256" r="35" fill="none" stroke="#6d4b17" stroke-width="2"/>
+  ${[0, 45, 90, 135, 180, 225, 270, 315].map(a => `<circle cx="${(200 + 31 * Math.cos(a * Math.PI / 180)).toFixed(1)}" cy="${(256 + 31 * Math.sin(a * Math.PI / 180)).toFixed(1)}" r="1.9" fill="#6d4b17"/>`).join('')}
+  <circle cx="200" cy="256" r="26" fill="${lit ? '#ffd873' : '#1c3440'}" ${lit ? 'class="lamp"' : ''}/>
+  <path d="M182 246a22 22 0 0 1 16-10" stroke="#fff" stroke-width="4" stroke-linecap="round" fill="none" opacity=".7"/>
+  ${lit ? `<g fill="${C.ink}"><circle cx="191" cy="262" r="7"/><path d="M180 281a11 11 0 0 1 22 0Z"/><circle cx="209" cy="266" r="5.5"/><path d="M200 282a9 9 0 0 1 18 0Z"/></g>` : `<path d="M196 240l6 14-8 6 10 18" stroke="#9fc0c4" stroke-width="1.6" fill="none"/>`}
+  <g>${[172, 200, 228].map((x, i) => `<circle cx="${x}" cy="${307 + (i === 1 ? 3 : 0)}" r="4.5" fill="${lit ? C.gold : '#4d4632'}" ${lit ? `class="blink" style="animation-delay:-${i * 0.5}s"` : ''}/>`).join('')}</g>
+  ${has('star') ? `<path d="M200 142l6.5 13.5 14.500 2-10.500 10.300 2.600 14.700L200 175.500l-13.100 7 2.600-14.700L179 157.500l14.500-2Z" fill="${C.gold}" stroke="#7a4a00" stroke-width="1.500"/>` : ''}
+  ${has('compass') ? `<g><path d="M200 114V84" stroke="${C.steel}" stroke-width="4"/><g class="spin"><ellipse cx="200" cy="78" rx="19" ry="6" fill="none" stroke="${C.brass}" stroke-width="3"/><circle cx="219" cy="78" r="3" fill="${C.gold}"/></g><circle cx="200" cy="78" r="9" fill="#dfe6e2"/><circle cx="197" cy="76" r="2" fill="#a9b5b2"/><circle cx="203" cy="81" r="1.500" fill="#a9b5b2"/></g>` : g('compass', 'M200 112V88M191 78a9 9 0 1 0 18 0a9 9 0 1 0-18 0')}
+  `;
+}
+
+function astronaut(x, y, s, fresh, cls) {
+  const suit = fresh ? '#f7f1e1' : '#8b8574', trim = fresh ? C.rust : '#5e594c';
+  return `<g transform="translate(${x} ${y}) scale(${s})"><g class="${cls}">
+    <rect x="-13" y="-34" width="26" height="22" rx="5" fill="${trim}"/>
+    <path d="M-10 -36h20l2 24h-24Z" fill="${suit}"/><path d="M-11 -14h9V2h-10ZM2 -14h9l1 16H2Z" fill="${suit}"/>
+    <path d="M-13 0h12v5h-12ZM1 0h13v5H1Z" fill="${trim}"/>
+    <path d="M-10 -33l-9 14" stroke="${suit}" stroke-width="7" stroke-linecap="round"/>
+    <path class="wave" d="M10 -33l10 -12" stroke="${suit}" stroke-width="7" stroke-linecap="round"/>
+    <circle cy="-46" r="13" fill="${suit}"/><path d="M-9 -47a9 8 0 0 1 18 0a9 7 0 0 1-18 0" fill="${fresh ? C.gold : '#2b3a40'}"/>
+    ${fresh ? '<path d="M-5 -50q3 -3 6 -2" stroke="#fff" stroke-width="2" fill="none"/>' : '<path d="M-3 -53l4 6-3 6" stroke="#cbd6d4" stroke-width="1.300" fill="none"/>'}
+    <rect x="-5" y="-29" width="10" height="7" rx="1.500" fill="${trim}"/></g></g>`;
+}
+
+const robot = `<g transform="translate(330 494)"><g class="bob">
+  <rect x="-13" y="-38" width="26" height="24" rx="5" fill="${C.cream}" stroke="${C.ink}" stroke-width="1.500"/>
+  <circle cy="-49" r="11" fill="${C.gold}"/><path d="M-8 -50a8 6 0 0 1 16 0Z" fill="${C.ink}"/>
+  <path d="M0 -60v-8" stroke="${C.steel}" stroke-width="2"/><circle class="blink" cy="-70" r="3" fill="${C.rust}"/>
+  <path d="M-13 -30L-32 -40" stroke="${C.steel}" stroke-width="5" stroke-linecap="round"/><path d="M13 -30l9 12" stroke="${C.steel}" stroke-width="5" stroke-linecap="round"/>
+  <circle cy="-5" r="9" fill="${C.ink}"/><circle cy="-5" r="4" fill="${C.steel}"/></g>
+  <g class="weld" transform="translate(-34 -42)" stroke="#fff3b0" stroke-width="2" stroke-linecap="round"><path d="M0 0l-9 -7M0 0l-11 2M0 0l-6 9M0 0l2 -11"/><circle r="3" fill="#fff" stroke="none"/></g></g>`;
+
+export function planetScene(have) {
+  const up = have.has('legs');
+  return `<svg viewBox="0 0 400 600" preserveAspectRatio="xMidYMax slice" class="scene planet" role="img" aria-label="Your ship on planet JSC-713">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#0c1c2b"/><stop offset=".45" stop-color="#1b4a58"/><stop offset=".72" stop-color="#d98254"/><stop offset=".8" stop-color="#f4bf72"/></linearGradient>
+    <linearGradient id="gnd" x2="0" y2="1"><stop stop-color="#b5512e"/><stop offset="1" stop-color="#54211c"/></linearGradient>
+    <pattern id="dots" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(30)"><circle cx="3" cy="3" r="1.500" fill="#4a1a15" opacity=".45"/></pattern>
+  </defs>
+  <rect y="-400" width="400" height="401" fill="#0c1c2b"/><rect width="400" height="600" fill="url(#sky)"/>${stars(70, 400, 300)}
+  <g class="drift"><circle cx="318" cy="118" r="44" fill="#e9a45c"/><path d="M274 118a44 44 0 0 0 88 0q-44 18-88 0" fill="#c4683c"/><path d="M278 98q40 14 80 0" stroke="#f7cf92" stroke-width="5" fill="none" opacity=".7"/><path d="M264 134C220 158 260 160 322 134S420 82 366 100" fill="none" stroke="${C.cream}" stroke-width="5" opacity=".85"/></g>
+  <circle class="drift d2" cx="66" cy="86" r="15" fill="#cfe0d8"/><circle class="drift d2" cx="61" cy="82" r="3" fill="#a8bdb5"/>
+  <g class="comet"><path d="M0 0l70 -26" stroke="#fff4d6" stroke-width="2" opacity=".8"/><circle r="2.500" fill="#fff"/></g>
+  <path d="M0 440L40 396H92L118 430L170 418L230 432L282 386H338L362 420L400 408V520H0Z" fill="#8a4636" opacity=".75"/>
+  <g fill="#5b2e2d"><path d="M18 452a48 40 0 0 1 96 0Z"/><path d="M4 452h132v14H4Z"/><path d="M122 452V404l7 -20 7 20v48Z"/><path d="M36 436h8v8h-8zM52 436h8v8h-8zM68 436h8v8h-8zM84 436h8v8h-8z" fill="${C.gold}" class="blink slow"/><circle class="blink" cx="129" cy="381" r="3" fill="#ff6a3d"/></g>
+  <path d="M0 462Q90 440 200 462T400 452V600H0Z" fill="url(#gnd)"/><path d="M0 462Q90 440 200 462T400 452V600H0Z" fill="url(#dots)"/>
+  <ellipse cx="200" cy="494" rx="${up ? 120 : 150}" ry="13" fill="#2b0f10" opacity=".45"/>
+  <g transform="translate(200 492) scale(.82) translate(-200 -492)"><g transform="${up ? 'translate(0 4)' : 'translate(4 62) rotate(-17 200 430)'}"><g class="${up ? '' : 'groan'}">${shipSVG(have)}</g></g></g>
+  ${up ? '' : `<path d="M70 508Q140 470 210 492T330 512Q200 540 70 508Z" fill="#a34728"/>`}
+  ${have.has('shield') ? '' : `<g fill="#1d1a1c" opacity=".55"><circle class="smoke" cx="${up ? 240 : 262}" cy="${up ? 384 : 430}" r="12"/><circle class="smoke s2" cx="${up ? 240 : 262}" cy="${up ? 384 : 430}" r="14"/><circle class="smoke s3" cx="${up ? 240 : 262}" cy="${up ? 384 : 430}" r="10"/></g>`}
+  ${astronaut(58, 524, 1.05, have.has('suits'), 'bob')}${astronaut(98, 532, .86, have.has('suits'), 'bob b2')}
+  ${have.has('robot') ? robot : ''}
+  ${have.has('pennant') ? `<g transform="translate(24 520)"><path d="M0 0V-80" stroke="${C.steel}" stroke-width="3"/><path class="flag" d="M1 -80L40 -68L1 -54Z" fill="${C.teal}"/><circle cx="12" cy="-67" r="4" fill="${C.gold}"/></g>` : ''}
+  ${have.has('galley') ? `<g transform="translate(150 540)"><path d="M-20 -14h40v4h-40ZM-15 -10l-4 14M15 -10l4 14" stroke="${C.cream2}" stroke-width="3" fill="${C.cream2}"/><path d="M-10 -26h12v12h-12Z" fill="${C.rust}"/><path d="M2 -23q7 0 0 6" stroke="${C.rust}" stroke-width="2" fill="none"/><path class="steam" d="M-7 -30q-4 -6 0 -11t0 -10" stroke="#fff" stroke-width="2" fill="none"/></g>` : ''}
+  <g class="critter"><g transform="translate(0 566)"><ellipse rx="12" ry="9" fill="${C.teal}"/><path d="M-4 -8v-9M4 -8v-9" stroke="${C.teal}" stroke-width="2"/><circle cx="-4" cy="-19" r="4" fill="#fff"/><circle cx="4" cy="-19" r="4" fill="#fff"/><circle cx="-3" cy="-19" r="1.800"/><circle cx="5" cy="-19" r="1.800"/><path d="M-6 8v5M0 9v5M6 8v5" stroke="${C.teal2}" stroke-width="3"/></g></g>
+  </svg>`;
+}
+
+export const ALL_SLOTS = new Set(['legs', 'robot', 'power', 'fuel', 'suits', 'shield', 'air', 'compass', 'wings', 'engine']);
+
+export function spaceScene({ planet = true, have = ALL_SLOTS, meteors = false, flame = true, y = 0 } = {}) {
+  const r = rnd(42); let m = '';
+  if (meteors) for (let i = 0; i < 14; i++) {
+    const s = 6 + r() * 16;
+    m += `<g class="meteor" style="animation-delay:${(-r() * 1.6).toFixed(2)}s;animation-duration:${(0.8 + r()).toFixed(2)}s"><g transform="translate(${(80 + r() * 460).toFixed(0)} ${(r() * 330).toFixed(0)})"><path d="M0 0L${s * 5} ${-s * 5}" stroke="${C.gold}" stroke-width="${s}" opacity=".35" stroke-linecap="round"/><path d="M${-s} 0L${-s * 0.4} ${-s}L${s * 0.7} ${-s * 0.8}L${s} ${s * 0.3}L${s * 0.2} ${s}Z" fill="#7a3b26"/><circle r="${s * 0.25}" fill="#4d2116"/></g></g>`;
+  }
+  return `<svg viewBox="0 0 400 600" preserveAspectRatio="xMidYMid slice" class="scene">
+  <defs><radialGradient id="sp" cy=".3"><stop stop-color="#1d4a5a"/><stop offset="1" stop-color="#081520"/></radialGradient><radialGradient id="pl" cx=".35" cy=".25"><stop stop-color="#f0a45e"/><stop offset=".6" stop-color="#b5512e"/><stop offset="1" stop-color="#4a1a15"/></radialGradient></defs>
+  <rect x="-300" y="-300" width="1000" height="1200" fill="url(#sp)"/><g class="starslide">${stars(80, 400, 600, 3)}<g transform="translate(0 -600)">${stars(80, 400, 600, 3)}</g></g>
+  ${planet ? `<g class="drift"><circle cx="200" cy="760" r="330" fill="url(#pl)"/><path d="M-60 560q130 40 240 0t280 20" stroke="#f7cf92" stroke-width="10" fill="none" opacity=".25"/><circle cx="110" cy="540" r="26" fill="#7a3322" opacity=".5"/><circle cx="290" cy="520" r="16" fill="#7a3322" opacity=".5"/></g>` : ''}
+  <g transform="translate(0 ${y})"><g class="cruise"><g transform="translate(110 60) rotate(24 90 140) scale(.46)">${shipSVG(have, { ghost: false, flame, id: 'x' })}</g></g></g>${m}</svg>`;
+}
+
+// ---------- icons for the salvage list ----------
+const I = {
+  legs: '<path d="M14 14h20l4 8H10Z"/><path d="M14 22L6 40M34 22l8 18M2 41h9M37 41h9"/>',
+  robot: '<rect x="12" y="10" width="24" height="16" rx="7"/><path d="M17 18h14M24 10V4M14 30h20v12H14ZM8 30v8M40 30v8"/>',
+  power: '<circle cx="24" cy="24" r="18"/><path d="M26 10L16 26h8l-3 13 11-17h-8Z"/>',
+  fuel: '<path d="M24 4l11 14-11 26-11-26ZM13 18h22M24 4v40"/>',
+  suits: '<circle cx="24" cy="15" r="10"/><path d="M16 15a8 6 0 0 1 16 0a8 5 0 0 1-16 0M12 26h24l4 18H8ZM19 34h10v5H19Z"/>',
+  shield: '<path d="M6 16Q24 6 42 16Q40 36 24 44Q8 36 6 16ZM24 11v32M8 25h32"/>',
+  air: '<rect x="6" y="8" width="36" height="32" rx="4"/><circle cx="24" cy="24" r="10"/><path d="M24 14v20M14 24h20"/>',
+  compass: '<circle cx="24" cy="24" r="19"/><path d="M31 15l-4 12-10 6 4-12ZM24 5v4M24 39v4M5 24h4M39 24h4"/>',
+  wings: '<path d="M24 4l5 14 15 14v5l-15-5-1 8 5 4H15l5-4-1-8-15 5v-5l15-14Z"/>',
+  engine: '<path d="M16 6h16v10l8 16H8l8-16ZM16 16h16M14 36l-2 8M24 36v9M34 36l2 8"/>',
+  boosters: '<path d="M8 18q5-16 10 0v20H8ZM30 18q5-16 10 0v20H30ZM18 28h12M10 38l-2 6h12l-2-6M32 38l-2 6h12l-2-6"/>',
+  pennant: '<path d="M10 4v40M10 8l30 9-30 10"/>',
+  galley: '<path d="M8 18h24v16q0 8-8 8h-8q-8 0-8-8ZM32 22q10 0 8 7t-10 5M15 12q-3-4 0-8M24 12q-3-4 0-8"/>',
+  star: '<path d="M24 4l6 13 14 2-10 10 2 14-12-7-12 7 2-14L4 19l14-2Z"/>',
+};
+export const icon = slot => `<svg viewBox="0 0 48 48" class="ico" aria-hidden="true">${I[slot] || ''}</svg>`;

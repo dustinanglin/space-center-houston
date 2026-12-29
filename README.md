@@ -1,0 +1,35 @@
+# JSC-713
+
+A phone game for touring Space Center Houston. A two-person crew crash-lands on planet JSC-713 and rebuilds
+their rocket by finding real exhibits. A host runs Mission Control from another phone.
+
+- `/` is the players' game.
+- `/control` is Mission Control: approve photos, give parts, send hints and messages, trigger master alarms, clear for launch.
+
+## Change the game
+
+All missions, questions, answers, hints, codes and alarms are in `public/js/missions.js`.
+After changing any file in `public/`, bump `VERSION` in `public/sw.js`.
+
+## Run it locally
+
+Needs Node 22 or later, and nothing to install.
+
+    npm run dev     # http://localhost:8787, passcode "test"
+    npm test
+
+## Deploy to Cloudflare
+
+    npx wrangler d1 create jsc713              # put the id in wrangler.jsonc
+    npx wrangler d1 execute jsc713 --remote --file schema.sql
+    npx wrangler secret put HOST_KEY           # the Mission Control passcode
+    npx wrangler deploy
+
+## How it copes with bad signal
+
+The game is saved on the players' phone and works offline after the first load. If the link to Mission Control
+drops, the host can text a code word (listed in Mission Control) and the crew types it into the Radio screen.
+
+Photos go by ordinary text message and never touch the server. The server stores the ship name, call signs and progress.
+
+Fonts: Bungee, Barlow Condensed (SIL Open Font License) and Special Elite (Apache License 2.0), from Fontsource.

@@ -1,0 +1,290 @@
+import { MISSIONS, CORE, ZONES, byId } from './missions.js';
+import { newState, newCode, applyCommand, radioCode, tryAnswer, coreDone, canLaunch, slots, endAlarm, say } from './core.js';
+import { planetScene, spaceScene, icon } from './art.js';
+import { sfx, wake, toggleSound, soundOn, startSiren, stopSiren } from './audio.js';
+
+const $ = s => document.querySelector(s), app = $('#app');
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const KEY = 'jsc713.game';
+
+// ---------- saved state ----------
+let S;
+try { S = JSON.parse(localStorage.getItem(KEY)); } catch {}
+if (!S || S.v !== 1) S = newState(newCode());
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
+// Mission Control's phone number arrives in the link (#mc=...). It stays on this phone.
+const mc = new URLSearchParams(location.hash.slice(1)).get('mc');
+if (mc) { localStorage.setItem('jsc713.mc', mc.replace(/[^\d+]/g, '')); history.replaceState(null, '', location.pathname); }
+const phone = () => localStorage.getItem('jsc713.mc') || '';
+const sms = body => `sms:${phone()}?&body=${encodeURIComponent(body)}`;
+
+const ui = { tab: 'ship', mission: null, step: 0, drafts: {}, flash: '', party: null, min: false, seenLog: +localStorage.getItem('jsc713.seen') || 0, launch: null, restore: false };
+const shipName = () => S.ship || 'your ship';
+const lead = m => { const c = S.crew.filter(Boolean); return c.length ? c[MISSIONS.indexOf(m) % c.length] : ''; };
+const unread = () => S.log.filter(l => l.from === 'MISSION CONTROL' && l.t > ui.seenLog).length;
+
+// ---------- screens ----------
+const INTRO = [
+  { art: () => spaceScene({ y: 95 }), title: 'JSC-713', cls: 'title', text: 'A salvage adventure for a stranded crew', btn: 'Begin mission' },
+  { art: () => spaceScene({ y: -105 }), form: true, cap: 'Year unknown. Deep space. You are the crew of a long-range explorer, in orbit around an uncharted planet.', btn: 'Take the helm' },
+  { art: () => spaceScene(), cap: () => `The good ship ${esc(shipName())} glides over planet JSC-713. All systems are normal. Somebody is making toast.`, btn: 'Look out the window' },
+  { art: () => spaceScene({ meteors: true }), shake: true, sound: 'hit', cap: 'METEORS! A rogue swarm tears through your orbit. The hull is breached. The engines are gone. So is the toast.', btn: 'Brace for impact!' },
+  { art: () => planetScene(new Set()), impact: true, sound: 'crash', cap: () => `You are alive. ${esc(shipName())} is not doing as well.`, btn: 'Climb outside' },
+  { art: () => planetScene(new Set()), cap: 'Beyond the dunes stands an enormous building. Your scanner says it is packed with lost rocket parts from a faraway land called America.', btn: 'What do we need?' },
+  { art: () => planetScene(new Set()), cap: `An alien museum of American rockets. If you can find ${CORE.length} parts inside, you can rebuild the ship and fly home. Mission Control is standing by on the radio.`, btn: 'Start the salvage' },
+];
+
+function introView() {
+  const s = INTRO[ui.step];
+  const cap = typeof s.cap === 'function' ? s.cap() : s.cap;
+  return `<section class="cinema ${s.shake ? 'shake' : ''} ${s.impact ? 'impact' : ''}">${s.art()}
+    ${s.cls === 'title' ? `<div class="logo"><p class="kicker">Stranded on planet</p><h1>JSC-713</h1><p class="sub">${s.text}</p></div>` : ''}
+    <div class="caption">${s.cap ? `<p class="tele">${cap}</p>` : ''}
+    ${s.form ? `<label>Name your ship<input id="ship" maxlength="22" autocomplete="off" placeholder="The Rusty Comet" value="${esc(ui.drafts.ship ?? S.ship)}"></label>
+      <div class="two"><label>Crew member 1<input id="c0" maxlength="14" autocomplete="off" placeholder="Call sign" value="${esc(ui.drafts.c0 ?? S.crew[0])}"></label><label>Crew member 2<input id="c1" maxlength="14" autocomplete="off" placeholder="Call sign" value="${esc(ui.drafts.c1 ?? S.crew[1])}"></label></div>` : ''}
+    <button class="btn big" data-act="next">${s.btn}</button>
+    ${ui.step === 0 ? (ui.restore ? `<form data-form="restore" class="row"><input id="restore" maxlength="6" autocapitalize="characters" autocomplete="off" placeholder="Crew code" aria-label="Crew code"><button class="btn">Restore</button></form><p class="flash" role="status">${esc(ui.flash)}</p>` : '<button class="link" data-act="show-restore">Continue a game from another phone</button>') : ''}
+    ${ui.step > 1 ? '<button class="link" data-act="skip">Skip the story</button>' : ''}</div></section>`;
+}
+
+function gauge() {
+  const n = coreDone(S), a = -80 + 160 * n / CORE.length;
+  return `<svg viewBox="0 0 80 50" class="gauge" role="img" aria-label="${n} of ${CORE.length} parts"><path d="M8 44a32 32 0 0 1 64 0" fill="#f3e6c8" stroke="#b8863b" stroke-width="4"/><path d="M55 18a32 32 0 0 1 15 22" stroke="#2f8f8b" stroke-width="5" fill="none"/><g transform="rotate(${a} 40 44)"><path class="needle" d="M40 44V18" stroke="#d9502b" stroke-width="3" stroke-linecap="round"/></g><circle cx="40" cy="44" r="5" fill="#13212b"/></svg>`;
+}
+
+function shipView() {
+  const n = coreDone(S), next = CORE.find(m => !S.parts[m.id]);
+  return `<section class="home">${planetScene(slots(S))}
+    <header class="plate"><div><h1>${esc(shipName())}</h1><p>${n} of ${CORE.length} parts recovered</p></div>${gauge()}</header>
+    <div class="dock">${canLaunch(S)
+      ? `<p class="tele">${n === CORE.length ? 'Every system is green.' : 'Mission Control has cleared you to fly.'} Time to go home.</p><button class="btn big go" data-act="launch">Go to launch console</button>`
+      : `<p class="tele">${n === 0 ? 'The ship is a wreck. Pick a part and start searching.' : `Next on the list: ${next.part}.`}</p><button class="btn big" data-act="tab" data-v="parts">Search for parts</button>`}</div></section>`;
+}
+
+function partsView() {
+  let h = '';
+  for (const [z, info] of Object.entries(ZONES)) {
+    const ms = MISSIONS.filter(m => m.zone === z);
+    h += `<h2 class="zone"><span>${info.name}</span><small>${info.real}</small></h2><ul class="list">` + ms.map(m => {
+      const done = S.parts[m.id], wait = S.waiting[m.id];
+      return `<li><button class="card ${done ? 'done' : ''} ${wait ? 'wait' : ''}" data-act="open" data-v="${m.id}">${icon(m.slot)}<span><b>${m.part}</b><i>${m.title}</i></span><em>${done ? 'Installed' : wait ? 'Checking' : m.bonus ? 'Bonus' : m.type === 'photo' ? 'Photo' : 'Decode'}</em></button></li>`;
+    }).join('') + '</ul>';
+  }
+  return `<section class="page"><h1>Salvage list</h1><p class="lede">Go in any order. Find ${CORE.length} parts to launch. Bonus items decorate the ship.</p>${h}</section>`;
+}
+
+function missionView(m) {
+  const done = S.parts[m.id], wait = S.waiting[m.id], who = lead(m), tries = S.tries[m.id] || 0;
+  const photoMsg = `${shipName()} to Mission Control: here is our photo for the ${m.part}!`;
+  const photo = `<a class="btn big" href="${esc(sms(photoMsg))}" data-act="sent" data-v="${m.id}">Text photo to Mission Control</a><button class="link" data-act="sent" data-v="${m.id}">We already sent it</button>`;
+  return `<section class="page mission"><button class="back" data-act="tab" data-v="parts">Back to list</button>
+    <div class="badge ${done ? 'on' : ''}">${icon(m.slot)}</div><h1>${m.title}</h1><p class="part">Part needed: <b>${m.part}</b></p>
+    <p class="tele">${m.story}</p>
+    <div class="panel"><h2>Where to look</h2><p>${m.where}</p><p class="tag">${ZONES[m.zone].real}: ${m.find}</p></div>
+    <div class="panel orange"><h2>${m.type === 'photo' ? 'Photo task' : 'Decode task'}${who ? `<span>Lead: ${esc(who)}</span>` : ''}</h2><p class="task">${m.task}</p>
+    ${done ? `<p class="ok">Installed</p><p>${m.fact}</p>`
+      : wait ? `<div class="waiting"><div class="radar"></div><p><b>Mission Control is checking your photo.</b><br>You can carry on with other parts while you wait.</p></div>${m.type === 'photo' ? photo : ''}`
+      : m.type === 'photo' ? photo
+      : `<form data-form="answer" data-v="${m.id}"><input id="answer" autocomplete="off" autocorrect="off" enterkeyhint="go" placeholder="${m.placeholder}" aria-label="${m.placeholder}" value="${esc(ui.drafts['a' + m.id])}"><button class="btn big">Check answer</button></form><p class="flash" role="status">${esc(ui.flash)}</p>${tries >= 2 ? '<p class="small">Sign missing or not sure? Send a photo of what you found instead.</p>' + photo : ''}`}</div>
+    ${done ? '' : `<a class="btn ghost" href="${esc(sms(`${shipName()} to Mission Control: we need a hint for the ${m.part}, please!`))}">Ask for a hint</a>`}</section>`;
+}
+
+function radioView() {
+  return `<section class="page"><h1>Radio</h1>
+    <a class="btn big" href="${esc(sms(`${shipName()} calling Mission Control: `))}">Text Mission Control</a>
+    <form data-form="radio" class="row"><input id="radio" autocomplete="off" autocorrect="off" autocapitalize="characters" placeholder="Secret code" aria-label="Secret code" value="${esc(ui.drafts.radio)}"><button class="btn">Enter</button></form><p class="flash" role="status">${esc(ui.flash)}</p>
+    <div class="paper">${S.log.length ? S.log.slice().reverse().map(l => `<p><b>${esc(l.from)}</b> <time>${new Date(l.t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</time><br>${esc(l.text)}</p>`).join('') : '<p>No messages yet. Static. More static.</p>'}</div>
+    <div class="panel"><h2>Ship settings</h2><p>Crew code: <b class="mono">${S.code}</b><br><span class="small">Type this on another phone to carry on there.</span></p>
+    <button class="btn ghost" data-act="sound">Sound is ${soundOn() ? 'on' : 'off'}</button>
+    <form data-form="phone" class="row"><input id="phone" type="tel" placeholder="Mission Control phone" aria-label="Mission Control phone number" value="${esc(ui.drafts.phone ?? phone())}"><button class="btn">Save</button></form></div></section>`;
+}
+
+const pads = label => `<div class="pads"><button class="pad" data-pad="0"><span>${esc(S.crew[0] || 'Crew 1')}</span></button><button class="pad" data-pad="1"><span>${esc(S.crew[1] || 'Crew 2')}</span></button></div><div class="bar"><i id="hold"></i></div><p class="small center">${label}</p>`;
+
+function alarmView() {
+  const a = S.alarm;
+  if (ui.min) return `<button class="alarm-min" data-act="alarm-max"><b>${esc(a.title)}</b><span class="clock"></span></button>`;
+  return `<div class="alarm" role="alertdialog" aria-label="Master alarm"><div class="alarm-in"><p class="kicker">Master alarm</p><h1>${esc(a.title)}</h1><div class="clock big"></div><p class="tele">${esc(a.text)}</p>
+    ${a.kind === 'valves' ? pads('Each of you hold one valve. Keep holding!')
+      : `<a class="btn big" href="${esc(sms(`${shipName()} EMERGENCY: ${a.title}! Here is our proof!`))}" data-act="alarm-sent">Text proof to Mission Control</a>${a.sent ? '<p class="ok">Sent. Waiting for the all clear.</p>' : ''}`}
+    <button class="btn ghost backup" data-act="backup" hidden>Switch to backup systems</button>
+    <button class="link" data-act="alarm-min">Shrink this alarm</button><p class="small center">Walk, don't run. Astronauts stay with their crew.</p></div></div>`;
+}
+
+function partyView() {
+  const m = byId(ui.party);
+  return `<div class="party" role="dialog" aria-label="Part recovered"><div class="rays"></div><div class="party-in"><p class="kicker">Part recovered</p><div class="badge on huge">${icon(m.slot)}</div><h1>${m.part}</h1><p class="tele">${m.fact}</p><button class="btn big" data-act="party-ok">Bolt it on</button></div></div>`;
+}
+
+function launchView() {
+  const l = ui.launch;
+  if (l.stage === 'arm') return `<section class="cinema">${planetScene(slots(S))}<div class="caption"><h1>Launch console</h1><p class="tele">It takes two to fly. Each of you hold one ignition key.</p>${pads('Hold both keys to begin the countdown')}<button class="link" data-act="launch-back">Not yet</button></div></section>`;
+  if (l.stage === 'count') return `<section class="cinema rumble">${planetScene(slots(S))}<div class="count" id="count" role="status">10</div></section>`;
+  if (l.stage === 'fly') return `<section class="cinema flying">${spaceScene({ have: new Set([...slots(S), 'engine']) })}<div class="logo"><h1>Liftoff!</h1></div></section>`;
+  const mins = Math.max(1, Math.round((S.launchedAt - S.startedAt) / 60000));
+  return `<section class="cinema end">${spaceScene({ planet: false, have: new Set([...slots(S), 'engine']) })}<div class="ticket"><p class="kicker">Mission complete</p><h1>${esc(shipName())}</h1><p>has escaped planet JSC-713</p>
+    <dl><div><dt>Crew</dt><dd>${esc(S.crew.filter(Boolean).join(' & ') || 'Two brave astronauts')}</dd></div><div><dt>Parts</dt><dd>${Object.keys(S.parts).length}</dd></div><div><dt>Alarms beaten</dt><dd>${S.alarmsBeaten}</dd></div><div><dt>Mission time</dt><dd>${Math.floor(mins / 60)}h ${mins % 60}m</dd></div></dl>
+    <p class="voucher">Good for one souvenir of your choice from the gift shop, for each crew member</p><p class="small">Show this ticket to Mission Control.</p></div><button class="link" data-act="replay">Watch the launch again</button></section>`;
+}
+
+// ---------- draw ----------
+let last = '', lastAlarm = '';
+function render() {
+  let h;
+  if (S.phase === 'intro') h = introView();
+  else if (ui.launch) h = launchView();
+  else {
+    const m = ui.mission && byId(ui.mission);
+    const body = ui.tab === 'ship' ? shipView() : ui.tab === 'radio' ? radioView() : m ? missionView(m) : partsView();
+    const t = (v, label, n = 0) => `<button data-act="tab" data-v="${v}" class="${ui.tab === v ? 'on' : ''}" ${ui.tab === v ? 'aria-current="page"' : ''}><i></i>${label}${n ? `<b>${n}</b>` : ''}</button>`;
+    h = `${body}<nav>${t('ship', 'Ship')}${t('parts', 'Parts')}${t('radio', 'Radio', ui.tab === 'radio' ? 0 : unread())}</nav>${ui.party ? partyView() : ''}`;
+  }
+  if (h !== last) {
+    const f = document.activeElement?.id, sc = $('.page')?.scrollTop, key = ui.tab + ui.mission;
+    last = h; app.innerHTML = h;
+    if (key === render.key && $('.page')) $('.page').scrollTop = sc;
+    render.key = key;
+    if (f && document.getElementById(f)?.matches('input')) document.getElementById(f).focus();
+  }
+  const a = S.alarm && S.phase === 'play' ? alarmView() : '';
+  document.body.classList.toggle('mini', !!a && ui.min);
+  if (a !== lastAlarm) { lastAlarm = a; $('#alarm').innerHTML = a; holds.clear(); }
+  tick();
+}
+function commit() { save(); showNext(); render(); }
+function showNext() { if (!ui.party && S.unseen.length && !ui.launch) { ui.party = S.unseen.shift(); save(); sfx.part(); } }
+
+function tick() {
+  if (!S.alarm) return;
+  const left = Math.max(0, Math.ceil((S.alarm.endsAt - Date.now()) / 1000));
+  document.querySelectorAll('.clock').forEach(c => { c.textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`; });
+  const b = $('.backup'); if (b) b.hidden = left > 0;
+}
+setInterval(tick, 500);
+
+// ---------- two-person hold pads ----------
+const holds = new Map(); let held = 0;
+const holding = () => new Set(holds.values()).size === 2;
+document.addEventListener('pointerdown', e => {
+  wake();
+  const p = e.target.closest('.pad'); if (!p) return;
+  e.preventDefault(); holds.set(e.pointerId, p.dataset.pad); p.classList.add('down'); sfx.tap();
+});
+for (const ev of ['pointerup', 'pointercancel']) document.addEventListener(ev, e => {
+  const i = holds.get(e.pointerId); if (i === undefined) return;
+  holds.delete(e.pointerId);
+  if (![...holds.values()].includes(i)) document.querySelectorAll(`.pad[data-pad="${i}"]`).forEach(p => p.classList.remove('down'));
+});
+document.addEventListener('contextmenu', e => { if (e.target.closest('.pad')) e.preventDefault(); });
+setInterval(() => {
+  const bar = $('#hold'); if (!bar) { held = 0; return; }
+  const need = S.alarm ? 8000 : 3000;
+  held = holding() ? held + 100 : Math.max(0, held - 200);
+  bar.style.transform = `scaleX(${Math.min(1, held / need)})`;
+  if (held >= need) {
+    held = 0; holds.clear();
+    if (S.alarm) { endAlarm(S, true); stopSiren(); sfx.part(); commit(); sync(); } else countdown();
+  }
+}, 100);
+
+function countdown() {
+  ui.launch = { stage: 'count' }; render();
+  let n = 10; sfx.beep();
+  const t = setInterval(() => {
+    n--;
+    if (n > 0) { const c = $('#count'); if (c) c.textContent = n; sfx.beep(); return; }
+    clearInterval(t);
+    if (S.phase !== 'launched') { S.phase = 'launched'; S.launchedAt = Date.now(); say(S, `${shipName()} has cleared the tower!`); }
+    save(); sync(); sfx.launch(); ui.launch = { stage: 'fly' }; render();
+    setTimeout(() => { ui.launch = { stage: 'done' }; render(); sfx.part(); }, 8000);
+  }, 1000);
+}
+
+// ---------- taps ----------
+function go(step) { ui.step = step; const s = INTRO[step]; if (s.sound) sfx[s.sound](); render(); }
+function begin() { S.phase = 'play'; S.startedAt = Date.now(); say(S, `Mission Control to ${shipName()}. We read you! Find those parts, and radio if you get stuck.`); ui.tab = 'ship'; commit(); sync(); }
+const acts = {
+  next() {
+    if (INTRO[ui.step].form) { S.ship = ($('#ship').value.trim() || 'The Rusty Comet'); S.crew = [$('#c0').value.trim(), $('#c1').value.trim()]; save(); sync(); }
+    ui.step === INTRO.length - 1 ? begin() : go(ui.step + 1);
+  },
+  skip: begin,
+  'show-restore'() { ui.restore = true; render(); },
+  tab(v) { ui.tab = v; ui.mission = null; ui.flash = ''; if (v === 'radio') { ui.seenLog = Date.now(); localStorage.setItem('jsc713.seen', ui.seenLog); } render(); },
+  open(v) { ui.tab = 'parts'; ui.mission = v; ui.flash = ''; render(); $('.page').scrollTop = 0; },
+  sent(v) { if (!S.parts[v]) { S.waiting[v] = Date.now(); setTimeout(() => { commit(); sync(); }, 50); } },
+  sound() { toggleSound(); render(); },
+  'party-ok'() { ui.party = null; showNext(); if (!ui.party) { ui.tab = 'ship'; ui.mission = null; } render(); },
+  'alarm-min'() { ui.min = true; stopSiren(); render(); },
+  'alarm-max'() { ui.min = false; render(); },
+  'alarm-sent'() { S.alarm.sent = true; stopSiren(); setTimeout(() => { commit(); sync(); }, 50); },
+  backup() { say(S, `${S.alarm.title}: backup systems are holding. That was close!`, 'SHIP COMPUTER'); S.alarm = null; stopSiren(); commit(); sync(); },
+  launch() { ui.launch = { stage: 'arm' }; render(); },
+  'launch-back'() { ui.launch = null; render(); },
+  replay() { countdown(); },
+};
+document.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (!b) return; sfx.tap(); acts[b.dataset.act]?.(b.dataset.v); });
+document.addEventListener('input', e => { const i = e.target.id; ui.drafts[i === 'answer' ? 'a' + ui.mission : i] = e.target.value; });
+
+function feedback(kind) {
+  if (kind === 'alarm') { ui.min = false; startSiren(); }
+  if (kind === 'message') sfx.msg();
+  if (kind === 'saved') { stopSiren(); sfx.part(); }
+  if (kind === 'change' && !S.alarm) stopSiren();
+}
+document.addEventListener('submit', async e => {
+  e.preventDefault(); wake();
+  const f = e.target.dataset.form;
+  if (f === 'answer') {
+    const id = e.target.dataset.v, v = $('#answer').value; if (!v.trim()) return;
+    if (tryAnswer(S, id, v)) { ui.flash = ''; document.activeElement.blur(); }
+    else { ui.flash = ['That does not match our scanner. Look again!', 'Not quite. Check the signs nearby.', 'Still no match. Mission Control can help.'][Math.min(2, S.tries[id] - 1)]; sfx.no(); }
+    commit(); sync();
+  } else if (f === 'radio') {
+    const r = radioCode(S, $('#radio').value); ui.drafts.radio = '';
+    ui.flash = r === 'already' ? 'That code has already been used.' : r ? 'Code accepted.' : 'Only static. Check the code and try again.';
+    r && r !== 'already' ? feedback(r) : sfx.no(); $('#radio').value = ''; commit(); sync();
+  } else if (f === 'phone') { localStorage.setItem('jsc713.mc', $('#phone').value.replace(/[^\d+]/g, '')); delete ui.drafts.phone; ui.flash = 'Number saved on this phone.'; render(); }
+  else if (f === 'restore') {
+    const code = $('#restore').value.trim().toUpperCase();
+    try {
+      const r = await fetch(`api/restore/${encodeURIComponent(code)}`);
+      if (r.status === 404) throw new Error('No game has that crew code.');
+      if (!r.ok) throw new Error('No signal. Try again in a moment.');
+      const got = await r.json();
+      S = { ...newState(got.code), ...got }; ui.flash = ''; ui.launch = S.phase === 'launched' ? { stage: 'done' } : null; commit();
+    } catch (err) { ui.flash = err.message || 'No signal. Try again in a moment.'; render(); }
+  }
+});
+
+// ---------- link to Mission Control (the game carries on without it) ----------
+let busy = false, again = false;
+async function sync() {
+  if (S.phase === 'intro' && !S.ship) return;
+  if (busy) { again = true; return; }
+  busy = true;
+  try {
+    const code = S.code;
+    const r = await fetch('api/sync', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ state: S, after: S.lastCmd }) });
+    if (!r.ok) throw 0;
+    const { commands } = await r.json();
+    if (code === S.code && commands.length) {
+      for (const c of commands) {
+        const k = applyCommand(S, c);
+        if (k === 'reset') { Object.assign(ui, { tab: 'ship', mission: null, step: 0, party: null, launch: null, drafts: {} }); }
+        if (k) feedback(k);
+      }
+      if (ui.tab === 'radio') { ui.seenLog = Date.now(); localStorage.setItem('jsc713.seen', ui.seenLog); }
+      commit(); again = true;
+    }
+    document.body.classList.remove('offline');
+  } catch { document.body.classList.add('offline'); }
+  busy = false;
+  if (again) { again = false; setTimeout(sync, 150); }
+}
+setInterval(() => { if (!document.hidden) sync(); }, 5000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { sync(); tick(); } });
+
+if (S.phase === 'launched') ui.launch = { stage: 'done' };
+showNext(); render(); sync();
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

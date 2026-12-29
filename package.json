@@ -1,0 +1,9 @@
+{
+  "name": "space-center-houston",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node test/dev-server.js",
+    "test": "node --test test/*.test.js"
+  }
+}
