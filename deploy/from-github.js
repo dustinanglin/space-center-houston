@@ -4,7 +4,7 @@
 import { handleApi } from '../src/api.js';
 
 const REPO = 'dustinanglin/space-center-houston';
-const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', svg: 'image/svg+xml', woff2: 'font/woff2' };
+const MIME = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', svg: 'image/svg+xml', woff2: 'font/woff2' };
 const OK = /^\/(index\.html|control\.html|sw\.js|icon\.svg|(css|js|fonts)\/[\w-]+\.(css|js|woff2))$/;
 
 async function asset(env, path) {
@@ -28,7 +28,7 @@ export default {
       if (pathname === '/control') pathname = '/control.html';
       const body = OK.test(pathname) && await asset(env, pathname);
       if (!body) return new Response('Lost in space', { status: 404 });
-      return new Response(body, { headers: { 'content-type': TYPES[pathname.split('.').pop()], 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff' } });
+      return new Response(body, { headers: { 'content-type': MIME[pathname.split('.').pop()], 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff' } });
     } catch (e) { console.error(e); return new Response('{"error":"server error"}', { status: 500, headers: { 'content-type': 'application/json' } }); }
   },
 };
