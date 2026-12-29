@@ -96,7 +96,7 @@ export function planetScene(have) {
   <g fill="#5b2e2d"><path d="M18 452a48 40 0 0 1 96 0Z"/><path d="M4 452h132v14H4Z"/><path d="M122 452V404l7 -20 7 20v48Z"/><path d="M36 436h8v8h-8zM52 436h8v8h-8zM68 436h8v8h-8zM84 436h8v8h-8z" fill="${C.gold}" class="blink slow"/><circle class="blink" cx="129" cy="381" r="3" fill="#ff6a3d"/></g>
   <path d="M0 462Q90 440 200 462T400 452V600H0Z" fill="url(#gnd)"/><path d="M0 462Q90 440 200 462T400 452V600H0Z" fill="url(#dots)"/>
   <ellipse cx="200" cy="494" rx="${up ? 120 : 150}" ry="13" fill="#2b0f10" opacity=".45"/>
-  <g transform="translate(200 492) scale(.82) translate(-200 -492)"><g transform="${up ? 'translate(0 4)' : 'translate(4 62) rotate(-17 200 430)'}"><g class="${up ? '' : 'groan'}">${shipSVG(have)}</g></g></g>
+  <g transform="translate(200 492) scale(.82) translate(-200 -492)"><g transform="${up ? 'translate(0 4)' : 'translate(-8 88) rotate(-17 200 430)'}"><g class="${up ? '' : 'groan'}">${shipSVG(have)}</g></g></g>
   ${up ? '' : `<path d="M70 508Q140 470 210 492T330 512Q200 540 70 508Z" fill="#a34728"/>`}
   ${have.has('shield') ? '' : `<g fill="#1d1a1c" opacity=".55"><circle class="smoke" cx="${up ? 240 : 262}" cy="${up ? 384 : 430}" r="12"/><circle class="smoke s2" cx="${up ? 240 : 262}" cy="${up ? 384 : 430}" r="14"/><circle class="smoke s3" cx="${up ? 240 : 262}" cy="${up ? 384 : 430}" r="10"/></g>`}
   ${astronaut(58, 524, 1.05, have.has('suits'), 'bob')}${astronaut(98, 532, .86, have.has('suits'), 'bob b2')}
