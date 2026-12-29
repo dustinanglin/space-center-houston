@@ -4,10 +4,10 @@
   "main": "src/worker.js",
   "compatibility_date": "2026-12-01",
   "assets": { "directory": "./public", "base_path": "/jsc", "binding": "ASSETS", "run_worker_first": ["/jsc", "/jsc/api/*"] },
-  // Routes for this one path only. Whatever else runs on space.anglinvibe.app keeps every other address.
+  // Routes for this one path only. Whatever else runs on space.anglinvibes.app keeps every other address.
   "routes": [
-    { "pattern": "space.anglinvibe.app/jsc", "zone_name": "anglinvibe.app" },
-    { "pattern": "space.anglinvibe.app/jsc/*", "zone_name": "anglinvibe.app" }
+    { "pattern": "space.anglinvibes.app/jsc", "zone_name": "anglinvibes.app" },
+    { "pattern": "space.anglinvibes.app/jsc/*", "zone_name": "anglinvibes.app" }
   ],
   // Replace with the id printed by: npx wrangler d1 create jsc713
   "d1_databases": [{ "binding": "DB", "database_name": "jsc713", "database_id": "REPLACE_ME" }]
