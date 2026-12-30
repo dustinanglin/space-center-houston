@@ -54,7 +54,7 @@ export function merge(mine, theirs, snap) {
     if (mine.phase === 'launched' && out.phase !== 'launched') { out.phase = 'launched'; out.launchedAt = mine.launchedAt; }
     out.log.sort((a, b) => a.t - b.t);
     // Celebrate here too when the other device found something.
-    out.unseen = [...mine.unseen.filter(id => out.parts[id]), ...Object.keys(out.parts).filter(id => !mine.parts[id])];
+    out.unseen = [...mine.unseen.filter(id => out.parts[id]), ...Object.keys(out.parts).filter(id => !mine.parts[id] && byId(id))];
   }
   return out;
 }

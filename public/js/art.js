@@ -55,6 +55,7 @@ export function shipSVG(have, { ghost = true, flame = false, id = 's' } = {}) {
   ${lit ? `<g fill="${C.ink}"><circle cx="191" cy="262" r="7"/><path d="M180 281a11 11 0 0 1 22 0Z"/><circle cx="209" cy="266" r="5.5"/><path d="M200 282a9 9 0 0 1 18 0Z"/></g>` : `<path d="M196 240l6 14-8 6 10 18" stroke="#9fc0c4" stroke-width="1.6" fill="none"/>`}
   <g>${[172, 200, 228].map((x, i) => `<circle cx="${x}" cy="${307 + (i === 1 ? 3 : 0)}" r="4.5" fill="${lit ? C.gold : '#4d4632'}" ${lit ? `class="blink" style="animation-delay:-${i * 0.5}s"` : ''}/>`).join('')}</g>
   ${has('star') ? `<path d="M200 142l6.5 13.5 14.500 2-10.500 10.300 2.600 14.700L200 175.500l-13.100 7 2.600-14.700L179 157.500l14.500-2Z" fill="${C.gold}" stroke="#7a4a00" stroke-width="1.500"/>` : ''}
+  ${has('patch') ? `<g transform="translate(187 373)"><circle r="16" fill="${C.ink}" stroke="${C.gold}" stroke-width="2.500"/><path d="M-13 7a15 15 0 0 0 26 0q-13 -8 -26 0" fill="${C.rust}"/><path d="M0 -11l4 9-1 6h-6l-1-6Z" fill="${C.cream}"/><path d="M-12 3Q0 -7 12 -3" stroke="${C.teal}" stroke-width="2.500" fill="none"/><circle cx="-8" cy="-6" r="1.300" fill="#fff"/><circle cx="8" cy="-8" r="1.300" fill="#fff"/></g>` : ''}
   ${has('compass') ? `<g><path d="M200 114V84" stroke="${C.steel}" stroke-width="4"/><g class="spin"><ellipse cx="200" cy="78" rx="19" ry="6" fill="none" stroke="${C.brass}" stroke-width="3"/><circle cx="219" cy="78" r="3" fill="${C.gold}"/></g><circle cx="200" cy="78" r="9" fill="#dfe6e2"/><circle cx="197" cy="76" r="2" fill="#a9b5b2"/><circle cx="203" cy="81" r="1.500" fill="#a9b5b2"/></g>` : g('compass', 'M200 112V88M191 78a9 9 0 1 0 18 0a9 9 0 1 0-18 0')}
   `;
 }
@@ -137,6 +138,7 @@ const I = {
   boosters: '<path d="M8 18q5-16 10 0v20H8ZM30 18q5-16 10 0v20H30ZM18 28h12M10 38l-2 6h12l-2-6M32 38l-2 6h12l-2-6"/>',
   pennant: '<path d="M10 4v40M10 8l30 9-30 10"/>',
   galley: '<path d="M8 18h24v16q0 8-8 8h-8q-8 0-8-8ZM32 22q10 0 8 7t-10 5M15 12q-3-4 0-8M24 12q-3-4 0-8"/>',
+  patch: '<circle cx="24" cy="24" r="20"/><path d="M24 9l5 11-2 9h-6l-2-9ZM8 32q16 8 32-6M21 29l-2 6M27 29l2 6"/>',
   star: '<path d="M24 4l6 13 14 2-10 10 2 14-12-7-12 7 2-14L4 19l14-2Z"/>',
 };
 export const icon = slot => `<svg viewBox="0 0 48 48" class="ico" aria-hidden="true">${I[slot] || ''}</svg>`;
