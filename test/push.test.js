@@ -33,7 +33,7 @@ test('crew messages reach a subscribed phone, signed and encrypted', async t => 
   crewSays(s, 'Where is the robot?'); await call('sync', { state: s, after: 0 }); await Promise.all(jobs);
   assert.equal(sent.length, 1);
   const [url, o] = sent[0], m = ph.open(Buffer.from(o.body));
-  assert.equal(url, ph.sub.endpoint); assert.equal(m.notification.title, 'Message from Comet'); assert.equal(m.notification.body, 'Where is the robot?'); assert.equal(m.notification.navigate, 'https://space.example/jsc/control'); assert.equal(m.web_push, 8030);
+  assert.equal(url, ph.sub.endpoint); assert.equal(m.notification.title, 'Message from Comet'); assert.equal(m.notification.body, 'Where is the robot?'); assert.equal(m.notification.navigate, 'https://space.example/jsc/control#game=ABCDEF'); assert.equal(m.web_push, 8030);
   const [, jwt, k] = o.headers.authorization.match(/^vapid t=(.+), k=(.+)$/); assert.equal(k, key);
   const raw = Buffer.from(key, 'base64url'), [h, c, sig] = jwt.split('.');
   const pub = createPublicKey({ format: 'jwk', key: { kty: 'EC', crv: 'P-256', x: raw.subarray(1, 33).toString('base64url'), y: raw.subarray(33).toString('base64url') } });
