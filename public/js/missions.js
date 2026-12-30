@@ -141,6 +141,17 @@ export const MISSIONS = [
     hint: 'There is one in the middle and a ring around it. The rocket\'s name is also a clue.',
     fact: 'This booster delivered supplies to the space station twice in 2017, landing itself upright both times.',
   },
+  {
+    id: 'crew', slot: 'patch', zone: 'crews', code: 'ALLABOARD', type: 'photo',
+    part: 'Official Mission Patch',
+    title: 'Join the crew wall',
+    story: 'Every crew that flew from this land has its picture on one great wall. A real crew needs a real patch, so let\'s learn from the experts.',
+    where: 'Find the wall of flight crew pictures, from Mercury to today. Real spacesuits should be close by.',
+    find: 'Wall of NASA flight crews',
+    task: 'Choose your favorite crew and send Mission Control a photo of their picture. Extra style points if you copy their pose!',
+    hint: 'Look for the spacesuit collection, also called the Astronaut Gallery. If you can\'t find it, ask a staff member where the astronaut crew photos are.',
+    fact: 'The first crews were just one person in a tiny Mercury capsule. Space shuttle crews usually had five to seven people.',
+  },
 
   // ---------- bonus: ship decorations, never required ----------
   {
@@ -190,17 +201,6 @@ export const MISSIONS = [
     answers: ['rice', 'rice university', 'rice stadium'],
     hint: 'It shares its name with something you might eat with beans.',
     fact: 'Kennedy gave the speech in a football stadium on a very hot day in September 1962.',
-  },
-  {
-    id: 'crew', slot: 'patch', zone: 'crews', code: 'ALLABOARD', type: 'photo', bonus: true,
-    part: 'Official Mission Patch',
-    title: 'Join the crew wall',
-    story: 'Every crew that flew from this land has its picture on one great wall. A real crew needs a real patch, so let\'s learn from the experts.',
-    where: 'Find the wall of flight crew pictures, from Mercury to today. Real spacesuits should be close by.',
-    find: 'Wall of NASA flight crews',
-    task: 'Choose your favorite crew and send Mission Control a photo of their picture. Extra style points if you copy their pose!',
-    hint: 'Look for the spacesuit collection, also called the Astronaut Gallery. If you can\'t find it, ask a staff member where the astronaut crew photos are.',
-    fact: 'The first crews were just one person in a tiny Mercury capsule. Space shuttle crews usually had five to seven people.',
   },
 ];
 

@@ -55,7 +55,7 @@ export function shipSVG(have, { ghost = true, flame = false, id = 's' } = {}) {
   ${lit ? `<g fill="${C.ink}"><circle cx="191" cy="262" r="7"/><path d="M180 281a11 11 0 0 1 22 0Z"/><circle cx="209" cy="266" r="5.5"/><path d="M200 282a9 9 0 0 1 18 0Z"/></g>` : `<path d="M196 240l6 14-8 6 10 18" stroke="#9fc0c4" stroke-width="1.6" fill="none"/>`}
   <g>${[172, 200, 228].map((x, i) => `<circle cx="${x}" cy="${307 + (i === 1 ? 3 : 0)}" r="4.5" fill="${lit ? C.gold : '#4d4632'}" ${lit ? `class="blink" style="animation-delay:-${i * 0.5}s"` : ''}/>`).join('')}</g>
   ${has('star') ? `<path d="M200 142l6.5 13.5 14.500 2-10.500 10.300 2.600 14.700L200 175.500l-13.100 7 2.600-14.700L179 157.500l14.500-2Z" fill="${C.gold}" stroke="#7a4a00" stroke-width="1.500"/>` : ''}
-  ${has('patch') ? `<g transform="translate(187 373)"><circle r="16" fill="${C.ink}" stroke="${C.gold}" stroke-width="2.500"/><path d="M-13 7a15 15 0 0 0 26 0q-13 -8 -26 0" fill="${C.rust}"/><path d="M0 -11l4 9-1 6h-6l-1-6Z" fill="${C.cream}"/><path d="M-12 3Q0 -7 12 -3" stroke="${C.teal}" stroke-width="2.500" fill="none"/><circle cx="-8" cy="-6" r="1.300" fill="#fff"/><circle cx="8" cy="-8" r="1.300" fill="#fff"/></g>` : ''}
+  ${has('patch') ? `<g transform="translate(187 373)"><circle r="16" fill="${C.ink}" stroke="${C.gold}" stroke-width="2.500"/><path d="M-13 7a15 15 0 0 0 26 0q-13 -8 -26 0" fill="${C.rust}"/><path d="M0 -11l4 9-1 6h-6l-1-6Z" fill="${C.cream}"/><path d="M-12 3Q0 -7 12 -3" stroke="${C.teal}" stroke-width="2.500" fill="none"/><circle cx="-8" cy="-6" r="1.300" fill="#fff"/><circle cx="8" cy="-8" r="1.300" fill="#fff"/></g>` : g('patch', 'M171 373a16 16 0 1 0 32 0a16 16 0 1 0-32 0')}
   ${has('compass') ? `<g><path d="M200 114V84" stroke="${C.steel}" stroke-width="4"/><g class="spin"><ellipse cx="200" cy="78" rx="19" ry="6" fill="none" stroke="${C.brass}" stroke-width="3"/><circle cx="219" cy="78" r="3" fill="${C.gold}"/></g><circle cx="200" cy="78" r="9" fill="#dfe6e2"/><circle cx="197" cy="76" r="2" fill="#a9b5b2"/><circle cx="203" cy="81" r="1.500" fill="#a9b5b2"/></g>` : g('compass', 'M200 112V88M191 78a9 9 0 1 0 18 0a9 9 0 1 0-18 0')}
   `;
 }
@@ -108,7 +108,7 @@ export function planetScene(have) {
   </svg>`;
 }
 
-export const ALL_SLOTS = new Set(['legs', 'robot', 'power', 'fuel', 'suits', 'shield', 'air', 'compass', 'wings', 'engine']);
+export const ALL_SLOTS = new Set(['legs', 'robot', 'power', 'fuel', 'suits', 'shield', 'air', 'compass', 'wings', 'engine', 'patch']);
 
 export function spaceScene({ planet = true, have = ALL_SLOTS, meteors = false, flame = true, y = 0 } = {}) {
   const r = rnd(42); let m = '';
