@@ -99,7 +99,7 @@ textarea{display:block;width:100%;padding:10px 12px;border:2px solid var(--brass
 .ticket h1{font-size:30px;color:#b13c1c;overflow-wrap:anywhere}.ticket .kicker{color:var(--teal2)}
 .ticket dl{margin:12px 0;display:grid;gap:4px}.ticket dl div{display:flex;justify-content:space-between;gap:16px;border-bottom:1px dotted #9a875a}.ticket dt{font-weight:600}.ticket dd{margin:0;text-align:right}
 .voucher{margin:14px 0 8px;padding:12px;border-radius:8px;background:var(--gold);font-weight:600;font-size:21px;line-height:1.2}
-.end>.link{position:absolute;bottom:calc(10px + var(--sb))}
+.end>.again{position:absolute;left:12px;right:12px;bottom:calc(10px + var(--sb));display:flex}
 
 /* part recovered */
 .party,.alarm{position:fixed;inset:0;z-index:20;display:grid;place-items:center;padding:20px;overflow:auto}
@@ -109,6 +109,13 @@ textarea{display:block;width:100%;padding:10px 12px;border:2px solid var(--brass
 .party{overflow:hidden}
 
 /* fitting a new part */
+#film{position:fixed;inset:0;z-index:28;display:none;background:#05070f;color:var(--cream)}#film.on{display:block}
+#film video{width:100%;height:100%;object-fit:contain;opacity:0;transition:opacity .3s}#film.live video{opacity:1}
+#film p{position:absolute;left:20px;right:20px;top:42%;text-align:center}
+#film [data-film=play]{position:absolute;left:50%;top:50%;width:min(80%,300px);transform:translate(-50%,-50%)}
+#film .sound{position:absolute;left:12px;bottom:calc(12px + var(--sb));width:auto}
+#film .link{position:absolute;right:8px;top:calc(8px + var(--st));width:auto;margin:0;padding:0 16px;text-shadow:0 1px 4px #000}
+#film [hidden]{display:none}
 #fit{position:fixed;inset:0;z-index:15;display:none}#fit.on{display:block}
 .flyer.badge{position:absolute;left:-42px;top:-42px;width:84px;height:84px;margin:0;float:none;animation:none;will-change:transform}
 .ring{position:absolute;margin:0;border:5px solid var(--gold);border-radius:50%;transform:translate(-50%,-50%);animation:ring 1s ease-out 2 both}.ring.r2{border-color:#fff8e0;animation-delay:.25s}

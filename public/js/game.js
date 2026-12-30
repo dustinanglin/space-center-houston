@@ -3,6 +3,7 @@ import { newState, newCode, applyCommand, radioCode, tryAnswer, coreDone, canLau
 import { planetScene, spaceScene, icon } from './art.js';
 import { queue, newCid, shrink, photoUrl } from './photos.js';
 import { sfx, wake, toggleSound, soundOn, startSiren, stopSiren, startBuzz } from './audio.js';
+import * as film from './film.js';
 
 const $ = s => document.querySelector(s), app = $('#app');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -38,8 +39,7 @@ const INTRO = [
   { art: () => spaceScene(), cap: () => `The good ship ${esc(shipName())} glides over planet JSC-713. All systems are normal. Somebody is making toast.`, btn: 'Look out the window' },
   { art: () => spaceScene({ meteors: true }), shake: true, sound: 'hit', cap: 'METEORS! A rogue swarm tears through your orbit. The hull is breached. The engines are gone. So is the toast.', btn: 'Brace for impact!' },
   { art: () => planetScene(new Set()), impact: true, sound: 'crash', cap: () => `You are alive. ${esc(shipName())} is not doing as well.`, btn: 'Climb outside' },
-  { art: () => planetScene(new Set()), cap: 'Beyond the dunes stands an enormous building. Your scanner says it is packed with lost rocket parts from a faraway land called America.', btn: 'What do we need?' },
-  { art: () => planetScene(new Set()), cap: `An alien museum of American rockets. If you can find ${CORE.length} parts inside, you can rebuild the ship and fly home. Mission Control is standing by on the radio.`, btn: 'Start the salvage' },
+  { art: () => planetScene(new Set()), film: true, cap: `Beyond the dunes stands an alien museum, packed with lost rockets from a faraway land called America. Find ${CORE.length} parts inside and you can rebuild the ship and fly home. Mission Control is standing by on the radio.`, btn: 'Play the flight recorder' },
 ];
 
 function introView() {
@@ -125,6 +125,7 @@ function radioView() {
     <div class="chat" id="log">${chatLog()}</div>
     <div class="panel"><h2>Secret code</h2><p class="small">Mission Control may give you one if the signal is bad.</p><form data-form="radio" class="row"><input id="radio" autocomplete="off" autocorrect="off" autocapitalize="characters" placeholder="Secret code" aria-label="Secret code" value="${esc(ui.drafts.radio)}"><button class="btn">Enter</button></form><p class="flash" role="status">${esc(ui.flash)}</p></div>
     <details class="fold" id="settings" ${ui.settings ? 'open' : ''}><summary>Ship settings</summary><p>Crew code: <b class="mono">${S.code}</b><br><span class="small">Type this on another phone to carry on there.</span></p>
+    <button class="btn ghost" data-act="crash">Rewatch the crash video</button><br>
     <button class="btn ghost" data-act="sound">Sound is ${soundOn() ? 'on' : 'off'}</button>
     <form data-form="phone" class="row"><input id="phone" type="tel" placeholder="Mission Control phone" aria-label="Mission Control phone number" value="${esc(ui.drafts.phone ?? phone())}"><button class="btn">Save</button></form></details></section>`;
 }
@@ -150,11 +151,12 @@ function launchView() {
   const l = ui.launch;
   if (l.stage === 'arm') return `<section class="cinema">${planetScene(slots(S), { aboard: true })}<div class="caption"><h1>Launch console</h1><p class="tele">It takes two to fly. Each of you hold one ignition key.</p>${pads('Hold both keys to begin the countdown')}<button class="link" data-act="launch-back">Not yet</button></div></section>`;
   if (l.stage === 'count') return `<section class="cinema rumble">${planetScene(slots(S), { aboard: true })}<div class="count" id="count" role="status">10</div></section>`;
+  if (l.stage === 'film') return `<section class="cinema">${spaceScene({ planet: false })}</section>`;
   if (l.stage === 'fly') return `<section class="cinema flying">${spaceScene({ have: new Set([...slots(S), 'engine']) })}<div class="logo"><h1>Liftoff!</h1></div></section>`;
   const mins = Math.max(1, Math.round((S.launchedAt - S.startedAt) / 60000));
   return `<section class="cinema end">${spaceScene({ planet: false, have: new Set([...slots(S), 'engine']) })}<div class="ticket"><p class="kicker">Mission complete</p><h1>${esc(shipName())}</h1><p>has escaped planet JSC-713</p>
     <dl><div><dt>Crew</dt><dd>${esc(S.crew.filter(Boolean).join(' & ') || 'Two brave astronauts')}</dd></div><div><dt>Parts</dt><dd>${Object.keys(S.parts).length}</dd></div><div><dt>Alarms beaten</dt><dd>${S.alarmsBeaten}</dd></div><div><dt>Mission time</dt><dd>${Math.floor(mins / 60)}h ${mins % 60}m</dd></div></dl>
-    <p class="voucher">Good for one souvenir of your choice from the gift shop, for each crew member</p><p class="small">Show this ticket to Mission Control.</p></div><button class="link" data-act="replay">Watch the launch again</button></section>`;
+    <p class="voucher">Good for one souvenir of your choice from the gift shop, for each crew member</p><p class="small">Show this ticket to Mission Control.</p></div><div class="again"><button class="link" data-act="replay">Rewatch the launch</button><button class="link" data-act="crash">Rewatch the crash</button></div></section>`;
 }
 
 // ---------- draw ----------
@@ -187,6 +189,7 @@ function render(soft) {
   fitNext();
 }
 function drawAlarm() {
+  film.check();
   const a = S.alarm && S.phase === 'play' ? alarmView() : '';
   document.body.classList.toggle('mini', !!a && ui.min);
   if (a !== lastAlarm) { lastAlarm = a; $('#alarm').innerHTML = a; holds.clear(); }
@@ -195,7 +198,7 @@ function drawAlarm() {
 function commit(soft) { save(); showNext(); render(soft); }
 document.addEventListener('focusout', () => setTimeout(() => { if (render.stale) render(true); }, 400));
 // A full-screen alarm comes first. Celebrations wait until it is over or made small.
-const waitFor = () => document.hidden || (S.alarm && !ui.min);
+const waitFor = () => document.hidden || film.showing() || (S.alarm && !ui.min);
 function showNext() { if (!ui.party && S.unseen.length && !ui.launch && !ui.fit && !ui.fresh.length && !waitFor()) { ui.party = S.unseen.shift(); save(); sfx.part(); } }
 
 // ---------- fitting a new part to the ship ----------
@@ -276,10 +279,17 @@ function countdown() {
     if (n > 0) { const c = $('#count'); if (c) c.textContent = n; sfx.beep(); return; }
     clearInterval(t);
     if (S.phase !== 'launched') { S.phase = 'launched'; S.launchedAt = Date.now(); say(S, `${shipName()} has cleared the tower!`); }
-    save(); sync(); sfx.launch(); ui.launch = { stage: 'fly' }; render();
-    setTimeout(() => { ui.launch = { stage: 'done' }; render(); sfx.part(); }, 8000);
+    save(); sync();
+    // Nobody should wait for a download at zero, so a missing video means the drawn launch.
+    if (film.ready('launch')) launchFilm(); else flyAway();
   }, 1000);
 }
+function launchFilm() {
+  if (ui.launch?.stage !== 'done') { ui.launch = { stage: 'film' }; render(); }
+  film.play('launch', () => S.phase === 'launched' && !!ui.launch, how => how === 'fail' ? flyAway() : ticket());
+}
+function flyAway() { const l = ui.launch = { stage: 'fly' }; sfx.launch(); render(); setTimeout(() => { if (ui.launch === l) ticket(); }, 8000); }
+function ticket() { ui.launch = { stage: 'done' }; render(); sfx.part(); }
 
 // ---------- taps ----------
 // Remember whether the settings are open, because the page redraws when news arrives.
@@ -289,9 +299,10 @@ function begin() { S.phase = 'play'; S.startedAt = Date.now(); say(S, `Mission C
 const acts = {
   next() {
     if (INTRO[ui.step].form) { S.ship = ($('#ship').value.trim() || 'The Rusty Comet'); S.crew = [$('#c0').value.trim(), $('#c1').value.trim()]; save(); sync(); }
-    ui.step === INTRO.length - 1 ? begin() : go(ui.step + 1);
+    if (INTRO[ui.step].film) film.play('crash', () => S.phase === 'intro', begin); else go(ui.step + 1);
   },
-  skip: begin,
+  skip: () => begin(),
+  crash() { film.play('crash', () => S.phase !== 'intro' && !S.alarm, how => { if (how === 'fail') notify('The video could not load. Try again when the signal is better.'); showNext(); render(); }); },
   'show-restore'() { ui.restore = true; render(); },
   tab(v) { ui.tab = v; ui.mission = null; ui.flash = ''; if (v === 'radio') { $('#note').innerHTML = ''; ui.seenLog = Date.now(); localStorage.setItem('jsc713.seen', ui.seenLog); } render(); },
   open(v) { ui.tab = 'parts'; ui.mission = v; ui.flash = ''; render(); $('.page').scrollTop = 0; },
@@ -304,9 +315,9 @@ const acts = {
   'alarm-max'() { ui.min = false; render(); },
   'alarm-sent'() { S.alarm.sent = true; stopSiren(); setTimeout(() => { commit(); sync(); }, 50); },
   backup() { S.endedAlarm = S.alarm.startedAt; say(S, `${S.alarm.title}: backup systems are holding. That was close!`, 'SHIP COMPUTER'); S.alarm = null; stopSiren(); commit(); sync(); },
-  launch() { ui.launch = { stage: 'arm' }; render(); },
+  launch() { film.load('launch').catch(() => {}); film.prime('launch'); ui.launch = { stage: 'arm' }; render(); },
   'launch-back'() { ui.launch = null; render(); },
-  replay() { countdown(); },
+  replay() { launchFilm(); },
 };
 document.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (!b) return; sfx.tap(); acts[b.dataset.act]?.(b.dataset.v); });
 // The page may redraw while the camera is open, so each picker keeps its own listener.
@@ -452,4 +463,7 @@ addEventListener('storage', e => { if (e.key === KEY) setTimeout(fromOtherTab, 5
 
 if (S.phase === 'launched') ui.launch = { stage: 'done' };
 showNext(); render(); sync();
+// Fetch the videos while there is signal: the crash during the story, the launch as soon as possible after that.
+async function films() { if (document.hidden) return; for (const f of S.phase === 'intro' ? ['crash', 'launch'] : S.phase === 'play' ? ['launch'] : []) await film.load(f).catch(() => {}); }
+films(); setInterval(films, 45000);
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
