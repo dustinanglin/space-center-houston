@@ -2,7 +2,7 @@ import { MISSIONS, CORE, ZONES, byId } from './missions.js';
 import { newState, newCode, applyCommand, radioCode, tryAnswer, coreDone, canLaunch, slots, endAlarm, say, crewSays, askHint, latestPhoto, upgrade, pack, merge } from './core.js';
 import { planetScene, spaceScene, icon } from './art.js';
 import { queue, newCid, shrink } from './photos.js';
-import { sfx, wake, toggleSound, soundOn, startSiren, stopSiren } from './audio.js';
+import { sfx, wake, toggleSound, soundOn, startSiren, stopSiren, startBuzz } from './audio.js';
 
 const $ = s => document.querySelector(s), app = $('#app');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -128,7 +128,7 @@ const pads = label => `<div class="pads"><button class="pad" data-pad="0"><span>
 function alarmView() {
   const a = S.alarm;
   if (ui.min) return `<button class="alarm-min" data-act="alarm-max"><b>${esc(a.title)}</b><span class="clock"></span></button>`;
-  return `<div class="alarm" role="alertdialog" aria-label="Master alarm"><div class="alarm-in"><p class="kicker">Master alarm</p><h1>${esc(a.title)}</h1><div class="clock big"></div><p class="tele">${esc(a.text)}</p>
+  return `<div class="alarm" role="alertdialog" aria-label="Master alarm"><div class="alarm-in"><div class="beacon" aria-hidden="true"><i></i><b>!</b><i></i></div><p class="kicker">Master alarm</p><h1>${esc(a.title)}</h1><div class="clock big"></div><p class="tele">${esc(a.text)}</p>
     ${a.kind === 'valves' ? pads('Each of you hold one valve. Keep holding!')
       : `${photoButton('alarm', a.sent ? 'Send a different photo' : 'Take or choose a photo', a.sent)}${a.sent ? '<p class="ok">Proof sent. Waiting for the all clear.</p>' : ''}${backup(`${shipName()} EMERGENCY: ${a.title}! Here is our proof!`, 'data-act="alarm-sent"')}`}
     <button class="btn ghost backup" data-act="backup" hidden>Switch to backup systems</button>
@@ -286,7 +286,7 @@ function notify(text, title = '') {
 document.addEventListener('input', e => { const i = e.target.id; ui.drafts[i === 'answer' ? 'a' + ui.mission : i] = e.target.value; });
 
 function feedback(kind) {
-  if (kind === 'alarm') { ui.min = false; startSiren(); }
+  if (kind === 'alarm') { ui.min = false; startSiren(); startBuzz(); }
   if (kind === 'message') sfx.msg();
   if (kind === 'saved') { stopSiren(); sfx.part(); }
   if (kind === 'change' && !S.alarm) stopSiren();

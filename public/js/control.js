@@ -33,9 +33,17 @@ async function send(type, payload = {}, note = 'Sent') {
   try {
     const { id } = await api('command', { code: g.code, type, payload });
     if (payload.text && (type === 'msg' || type === 'retry')) sending.push({ id, code: g.code, text: payload.text });
-    toast(note); refresh(); return true;
+    toast(note); refresh(); return id;
   } catch { toast('Not sent: no signal. Text the crew instead.'); return false; }
 }
+
+// ---------- a text to buzz the crew's phone ----------
+// Their number stays on this phone. It is never sent to the server.
+let calling = null; try { calling = JSON.parse(store.get('calling')); } catch {}
+function call(c) { calling = c; store.set('calling', c ? JSON.stringify(c) : ''); }
+const crewPhone = () => store.get('crewPhone').replace(/[^\d+]/g, '');
+const buzzLink = () => `<a class="btn" href="${esc(`sms:${crewPhone()}?&body=${encodeURIComponent('MASTER ALARM! Open your ship right now!')}`)}">Text them to buzz their phone</a>${crewPhone() ? '' : '<p class="small">Save the crew\'s number near the bottom of this page and it will be filled in for you.</p>'}`;
+async function alarmNow(payload) { const g = game(), id = await send('alarm', payload, 'Alarm triggered'); if (id) { call({ id, code: g.code, at: Date.now(), title: payload.title || ALARMS.find(a => a.id === payload.alarm)?.title }); draw(); $('#calling')?.scrollIntoView({ block: 'center' }); } }
 
 // ---------- push alerts ----------
 const isApple = /iPhone|iPad/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -186,7 +194,9 @@ function draw() {
       h += `<div class="status"><div><p><b>${esc(g.ship || 'Unnamed ship')}</b>, ${esc(g.crew.filter(Boolean).join(' and ') || 'no crew names')}</p><p class="${fresh ? 'live' : 'stale'}">${fresh ? 'Connected now' : `Last heard ${ago(g.updated)}`}</p><p>${g.phase === 'launched' ? 'They launched! Time for the gift shop.' : g.phase === 'intro' ? 'Watching the intro' : g.queued ? 'Your last order is on its way' : 'Searching for parts'}</p></div><strong>${done}/${CORE.length}</strong></div>`;
       const other = !fresh && games.find(x => x !== g && live(x));
       if (other) h += `<div class="need"><h3>Another crew is playing: ${names(other)}</h3><p>You are looking at ${names(g)}, which is not open right now.</p><div class="acts"><button class="btn" data-show="${other.code}">Switch to ${names(other)}</button></div></div>`;
-      if (g.alarm) { const s = Math.round((g.alarm.endsAt - Date.now()) / 1000); h += `<div class="need"><h3>Alarm: ${esc(g.alarm.title)}</h3><p>${s > 0 ? `About ${s > 90 ? Math.round(s / 60) + ' min' : Math.ceil(s / 10) * 10 + ' seconds'} left.` : 'Time is up. You can still save them.'} ${g.alarm.sent ? '<b>The crew sent proof.</b>' : ''}</p>${g.alarm.sent ? picture(g, latestPhoto({ log: g.log.filter(l => l.t >= g.alarm.startedAt) }, 'alarm')) : ''}<div class="acts"><button class="btn" data-cmd="alarm-ok">Crisis averted</button><button class="btn ghost" data-cmd="alarm-cancel">Cancel alarm</button></div></div>`; }
+      if (calling?.code === g.code && (g.lastCmd >= calling.id || Date.now() - calling.at > 1800000)) call(null);
+      if (calling?.code === g.code) h += `<div class="need" id="calling"><h3>Alarm sent: ${esc(calling.title)}</h3><p>Their phone has not shown it yet. The countdown starts when it does.</p>${buzzLink()}</div>`;
+      if (g.alarm) { const s = Math.round((g.alarm.endsAt - Date.now()) / 1000); h += `<div class="need"><h3>Alarm: ${esc(g.alarm.title)}</h3><p>${s > 0 ? `About ${s > 90 ? Math.round(s / 60) + ' min' : Math.ceil(s / 10) * 10 + ' seconds'} left.` : 'Time is up. You can still save them.'} ${g.alarm.sent ? '<b>The crew sent proof.</b>' : ''}</p>${g.alarm.sent ? picture(g, latestPhoto({ log: g.log.filter(l => l.t >= g.alarm.startedAt) }, 'alarm')) : ''}${g.alarm.sent ? '' : buzzLink()}<div class="acts"><button class="btn" data-cmd="alarm-ok">Crisis averted</button><button class="btn ghost" data-cmd="alarm-cancel">Cancel alarm</button></div></div>`; }
       for (const id of Object.keys(g.waiting)) { const m = byId(id); if (m) h += `<div class="need"><h3>Photo to check: ${m.part}</h3><p>${m.task}</p>${picture(g, latestPhoto(g, id))}<div class="acts">${m.ratings ? m.ratings.map(([label], i) => `<button class="btn" data-cmd="grant" data-m="${id}" data-rate="${i}">${label}</button>`).join('') : `<button class="btn" data-cmd="grant" data-m="${id}">Approve photo</button>`}<button class="btn ghost" data-cmd="retry" data-m="${id}">Ask for another</button></div></div>`; }
       for (const id of Object.keys(g.hints)) { const m = byId(id); if (m) h += `<div class="need"><h3>Hint wanted: ${m.part}</h3><p>${m.hint}</p><div class="acts"><button class="btn" data-hint="${id}">Send this hint</button></div></div>`; }
       h += alertsPanel() + `<h2>Radio</h2><form data-form="msg"><textarea id="msg" rows="2" maxlength="400" aria-label="Message to the crew" placeholder="Message the crew"></textarea><button class="btn">Send</button></form><div class="chat scroll" id="chat">${chat(g)}</div>`;
@@ -196,6 +206,7 @@ function draw() {
       <h2>Parts, answers and overrides</h2>${MISSIONS.map(m => missionCard(m, g)).join('')}
       <h2>Launch</h2><p>The launch console opens at ${CORE.length} parts. You can also clear them early. Code to text: <span class="mono">${LAUNCH_CODE}</span></p><button class="btn" data-cmd="clear">Clear them for launch now</button><p style="margin-top:14px">To end an alarm by text, send <span class="mono">${ALLCLEAR_CODE}</span>.</p>
       <h2>Send the game to their phone</h2><form data-form="phone" class="row"><input id="phone" type="tel" placeholder="Your phone number" aria-label="Your phone number" value="${esc(store.get('phone'))}"><button class="btn">Save</button></form><p class="small">Messages and photos arrive on this page. Your number is only for the backup text button they can use when the signal is bad. It travels in the link and is never sent to the server.</p>
+      <form data-form="crew-phone" class="row"><input id="crew-phone" type="tel" placeholder="The crew's phone number" aria-label="The crew's phone number" value="${esc(store.get('crewPhone'))}"><button class="btn">Save</button></form><p class="small">Lets you text them in one tap when you trigger an alarm. It is saved on this phone only.</p>
       <div class="acts"><button class="btn" data-share>Share game link</button></div>
       ${gamesList()}`;
   }
@@ -223,7 +234,7 @@ document.addEventListener('click', async e => {
   else if ('yes' in d) { b.disabled = true; await doAsked(); }
   else if (d.alerts) ({ on: alertsOn, off: alertsOff, test: alertsTest })[d.alerts]();
   else if (d.hint) send('msg', { mission: d.hint, text: `Hint for the ${byId(d.hint).part}: ${byId(d.hint).hint}` }, 'Hint sent to their radio');
-  else if (d.alarm) send('alarm', { alarm: d.alarm }, 'Alarm triggered');
+  else if (d.alarm) alarmNow({ alarm: d.alarm });
   else if ('share' in d) {
     const url = playerLink();
     if (navigator.share) navigator.share({ url }).catch(() => {}); else { await navigator.clipboard.writeText(url).catch(() => {}); toast('Link copied'); }
@@ -233,9 +244,10 @@ document.addEventListener('change', e => { if (e.target.id === 'pick') { e.targe
 document.addEventListener('submit', e => {
   e.preventDefault(); const f = e.target.dataset.form; document.activeElement.blur();
   if (f === 'key') { store.set('key', $('#key').value.trim()); refresh().then(checkAlerts); }
+  if (f === 'crew-phone') { store.set('crewPhone', $('#crew-phone').value.trim()); toast('Saved on this phone'); draw(); }
   if (f === 'phone') { store.set('phone', $('#phone').value.trim()); toast('Saved on this phone'); draw(); }
   if (f === 'msg') { const t = $('#msg').value.trim(); if (t) { $('#msg').value = ''; send('msg', { text: t }, 'Message sent').then(ok => { if (!ok && $('#msg') && !$('#msg').value) $('#msg').value = t; }); } }
-  if (f === 'custom') { const t = $('#cx').value.trim(); if (!t) return toast('Say what they must do.'); send('alarm', { title: $('#ct').value.trim() || 'Master alarm', text: t, secs: (+$('#cm').value || 3) * 60 }, 'Alarm triggered'); }
+  if (f === 'custom') { const t = $('#cx').value.trim(); if (!t) return toast('Say what they must do.'); alarmNow({ title: $('#ct').value.trim() || 'Master alarm', text: t, secs: (+$('#cm').value || 3) * 60 }); }
 });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
 draw(); refresh();

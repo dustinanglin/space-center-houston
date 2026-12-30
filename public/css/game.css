@@ -109,8 +109,9 @@ textarea{display:block;width:100%;padding:10px 12px;border:2px solid var(--brass
 .party{overflow:hidden}
 
 /* master alarm */
-.alarm{z-index:30;background:#7c1c10;animation:alarm 1.4s ease-in-out infinite alternate}
+.alarm{z-index:30;background:#7c1c10;animation:alarm 1.2s ease-in-out infinite}
 .alarm-in{width:100%;max-width:430px;padding:18px 18px 10px;border-radius:14px;background:var(--ink);box-shadow:0 0 0 5px var(--gold)}
+.beacon{display:flex;align-items:center;justify-content:center;gap:14px;margin-bottom:8px}.beacon b{display:grid;place-items:center;width:58px;height:58px;border-radius:50%;background:var(--gold);color:var(--ink);font:400 34px/1 Bungee,sans-serif}.beacon i{flex:1;height:14px;border-radius:7px;background:repeating-linear-gradient(120deg,var(--gold) 0 14px,var(--ink) 14px 28px);animation:beacon 1.2s ease-in-out infinite}
 .alarm h1{font-size:30px}.alarm .kicker{color:#ff9a78}
 .clock{font-family:Bungee,sans-serif;font-variant-numeric:tabular-nums}.clock.big{font-size:74px;line-height:1.1;color:var(--gold);text-align:center}
 .alarm .btn{margin-bottom:10px}
@@ -156,7 +157,7 @@ textarea{display:block;width:100%;padding:10px 12px;border:2px solid var(--brass
 @keyframes shake{0%,100%{transform:scale(1.050)}25%{transform:scale(1.050) translate(-5px,3px)}50%{transform:scale(1.050) translate(4px,-4px)}75%{transform:scale(1.050) translate(-3px,-3px)}}
 @keyframes slam{0%{transform:scale(1.700) rotate(5deg)}30%{transform:scale(1.080) translate(-9px,9px)}45%{transform:scale(1.080) translate(8px,-7px)}60%{transform:scale(1.050) translate(-5px,4px)}100%{transform:none}}
 @keyframes rise{from{transform:translateY(24px);opacity:0}}@keyframes pop{from{transform:scale(0)}}@keyframes rot{to{transform:rotate(1turn)}}
-@keyframes pulse{to{opacity:.6}}@keyframes glow{to{box-shadow:0 4px 0 #3f7a3c,0 0 22px #8fd18a}}@keyframes alarm{from{background:#5a140c}to{background:#a92d17}}
+@keyframes pulse{to{opacity:.6}}@keyframes glow{to{box-shadow:0 4px 0 #3f7a3c,0 0 22px #8fd18a}}@keyframes alarm{0%,100%{background:#3a0b06}45%,55%{background:#ff3a1c}}@keyframes beacon{0%,100%{opacity:.25}45%,55%{opacity:1}}
 @keyframes jitter{0%,100%{transform:rotate(-2deg)}30%{transform:rotate(3deg)}60%{transform:rotate(-1deg)}}
 body.offline::after{content:"No signal. The game still works.";position:fixed;z-index:40;left:50%;transform:translateX(-50%);bottom:calc(68px + var(--sb));padding:2px 12px;border-radius:8px 8px 0 0;background:var(--ink);color:var(--cream);font-size:15px;white-space:nowrap;pointer-events:none}
 @media (min-width:600px){#app,.party,.alarm{left:50%;right:auto;width:480px;transform:translateX(-50%)}}

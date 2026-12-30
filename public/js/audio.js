@@ -1,7 +1,8 @@
 // Every sound is synthesised, so there is nothing to download.
+let buzz;
 let ctx, on = localStorage.getItem('jsc713.sound') !== 'off', siren;
 export const soundOn = () => on;
-export function toggleSound() { on = !on; localStorage.setItem('jsc713.sound', on ? 'on' : 'off'); if (!on) stopSiren(); return on; }
+export function toggleSound() { on = !on; localStorage.setItem('jsc713.sound', on ? 'on' : 'off'); if (!on) quiet(); return on; }
 export function wake() { try { ctx ||= new (window.AudioContext || window.webkitAudioContext)(); if (ctx.state !== 'running') ctx.resume(); } catch {} }
 function tone(f, t, d, type = 'square', v = 0.06, f2) {
   if (!on || !ctx) return;
@@ -27,5 +28,12 @@ export const sfx = {
   hit: () => noise(0.5, 0.4, 700),
   launch: () => { noise(8, 0.6, 260); tone(50, 0, 7, 'sawtooth', 0.09, 130); },
 };
-export function startSiren() { if (siren) return; const f = () => { tone(520, 0, 0.45, 'square', 0.06, 780); tone(780, 0.5, 0.4, 'square', 0.06, 520); }; f(); siren = setInterval(f, 1400); setTimeout(stopSiren, 9000); }
-export function stopSiren() { clearInterval(siren); siren = null; }
+export function startSiren() { if (siren) return; const f = () => { tone(520, 0, 0.45, 'square', 0.06, 780); tone(780, 0.5, 0.4, 'square', 0.06, 520); }; f(); siren = setInterval(f, 1400); setTimeout(quiet, 9000); }
+function quiet() { clearInterval(siren); siren = null; }
+export function stopSiren() { quiet(); clearInterval(buzz); buzz = null; try { navigator.vibrate?.(0); } catch {} }
+/** Shakes the phone until the crew responds, for a minute at most. iPhones ignore this: their browsers have no vibration. */
+export function startBuzz() {
+  if (buzz || !navigator.vibrate) return;
+  const f = () => { try { navigator.vibrate([500, 150, 500, 150, 900]); } catch {} };
+  let n = 0; f(); buzz = setInterval(() => { if (++n > 15) { clearInterval(buzz); buzz = null; } else f(); }, 4000);
+}
