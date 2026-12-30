@@ -5,6 +5,7 @@
 //  type "photo":  the crew texts a photo; Mission Control approves it.
 //  answers:       any of these is accepted (case, spaces and punctuation ignored).
 //  code:          the override word Mission Control can text if there is no signal.
+//  time: true     any real clock time is accepted, and Mission Control sees what they typed.
 //  slot:          which piece of the ship art appears (see art.js).
 //  bonus: true    is never needed to launch.
 // ============================================================
@@ -179,6 +180,19 @@ export const MISSIONS = [
     fact: 'Astronauts practice here until the real thing feels familiar.',
   },
   {
+    id: 'clock', slot: 'clock', zone: 'mars', code: 'TICKTOCK', type: 'answer', time: true, bonus: true,
+    part: 'Two-Planet Clock',
+    title: 'Set the ship\'s clock',
+    story: 'The crash scrambled our clock, and days on this planet are a strange length. The Red Annex has a watch that can keep time on two worlds at once.',
+    where: 'Find the OMEGA watch display in the Mars exhibit.',
+    find: 'OMEGA Speedmaster X-33 Marstimer',
+    task: 'This watch tracks time on both Earth and Mars. What time is it on Mars?',
+    placeholder: 'Mars time, like 14:05',
+    answers: [],
+    hint: 'Look for MTC, which is short for Coordinated Mars Time. If the display does not show a Mars time, send a photo of the watch instead.',
+    fact: 'A day on Mars is called a sol. It lasts about 40 minutes longer than a day on Earth, so the two clocks are always drifting apart.',
+  },
+  {
     id: 'galley', slot: 'galley', zone: 'iss', code: 'SNACKTIME', type: 'photo', bonus: true,
     part: 'Space Galley',
     title: 'Stock the pantry',
@@ -224,10 +238,31 @@ export const ALARMS = [
 
 export const normalize = s => String(s || '').toLowerCase().normalize('NFKD').replace(/[^a-z0-9]/g, '');
 
+/** Tidies a typed clock time ("2:05 pm", "14.05", "1405") to "14:05", or returns null. A Mars day has 24 of its own slightly longer hours. */
+export function readTime(input) {
+  const t = String(input || '').trim().toLowerCase(), pm = /p\.?\s*m/.test(t), am = /a\.?\s*m/.test(t);
+  let n = t.match(/\d+/g) || [];
+  if (n.length === 1 && /^\d{3,6}$/.test(n[0])) n = n[0].padStart(n[0].length > 4 ? 6 : 4, '0').match(/../g);
+  if (n.length < 2 || n.length > 3 || n.some(x => x.length > 2)) return null;
+  let [h, m, s] = n.map(Number);
+  if ((am || pm) && (h < 1 || h > 12)) return null;
+  if (pm && h < 12) h += 12; if (am && h === 12) h = 0;
+  if (h > 24 || m > 59 || s > 59) return null;
+  return [h, m, ...(n.length > 2 ? [s] : [])].map(x => String(x).padStart(2, '0')).join(':');
+}
+
+/** Coordinated Mars Time (MTC), from NASA's Mars24 formula. The 69.184 seconds turn UTC into Terrestrial Time. */
+export function marsTime(ms = Date.now()) {
+  const sol = ((ms / 1000 + 69.184) / 86400 + 2440587.5 - 2405522.0028779) / 1.0274912517;
+  const min = Math.floor((sol - Math.floor(sol)) * 1440);
+  return `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
+}
+
 export function checkAnswer(m, input) {
   const v = normalize(input);
   if (!v) return null;
   if (v === normalize(m.code)) return 'code';
+  if (m.time) return readTime(input) ? 'answer' : null;
   if (m.type === 'answer' && m.answers.some(a => normalize(a) === v)) return 'answer';
   return null;
 }

@@ -1,4 +1,4 @@
-import { MISSIONS, CORE, ALARMS, ZONES, byId } from './missions.js';
+import { MISSIONS, CORE, ALARMS, ZONES, byId, marsTime } from './missions.js';
 import { LAUNCH_CODE, ALLCLEAR_CODE, latestPhoto, upgrade } from './core.js';
 
 const $ = s => document.querySelector(s), root = $('#ctl');
@@ -162,10 +162,14 @@ function chat(g) {
 
 const playerLink = () => { const p = store.get('phone').replace(/[^\d+]/g, ''); return new URL('./', location.href).href + (p ? '#mc=' + p : ''); };
 
+const clock = t => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+const timeNote = p => p?.said ? `<p><b>They entered:</b> ${esc(p.said)} at ${clock(p.at)}</p><p><b>Calculated Mars time then:</b> ${marsTime(p.at)}</p>`
+  : `<p><b>Answer:</b> any clock time is accepted, because the display may not match exactly.</p><p><b>Calculated Mars time now:</b> about ${marsTime()}</p>`;
+
 function missionCard(m, g) {
   const p = g?.parts[m.id], w = g?.waiting[m.id], n = g?.tries[m.id];
   return `<details id="d-${m.id}" class="${p ? 'done' : w ? 'wait' : ''}"><summary><span>${m.part}</span><em>${p ? 'Installed' : w ? 'Photo sent' : n ? `${n} wrong` : m.bonus ? 'Bonus' : 'Not yet'}</em></summary><div class="in">
-    <p><b>${ZONES[m.zone].real}:</b> ${m.find}</p><p>${m.task}</p>${m.type === 'answer' ? `<p><b>Answer:</b> ${m.answers[0]}</p>` : ''}
+    <p><b>${ZONES[m.zone].real}:</b> ${m.find}</p><p>${m.task}</p>${m.time ? timeNote(p) : m.type === 'answer' ? `<p><b>Answer:</b> ${m.answers[0]}</p>` : ''}
     <p><b>Hint:</b> ${m.hint}</p><p><b>Code to text if there is no signal:</b> <span class="mono">${m.code}</span></p>
     <div class="acts"><button class="btn plain" data-hint="${m.id}">Send hint</button>${p ? `<button class="btn plain" data-cmd="revoke" data-m="${m.id}">Take back</button>` : `<button class="btn" data-cmd="grant" data-m="${m.id}">Give them this part</button>`}</div></div></details>`;
 }

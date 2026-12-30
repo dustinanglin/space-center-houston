@@ -1,5 +1,5 @@
 // Game rules with no screen or network code, so they can be tested on their own.
-import { MISSIONS, CORE, ALARMS, byId, normalize, checkAnswer } from './missions.js';
+import { MISSIONS, CORE, ALARMS, byId, normalize, checkAnswer, readTime } from './missions.js';
 
 export const LAUNCH_CODE = 'GOFORLAUNCH';
 export const ALLCLEAR_CODE = 'ALLCLEAR';
@@ -43,7 +43,7 @@ export function merge(mine, theirs, snap) {
       out.log.push({ ...l });
       if (l.ref === 'alarm' && out.alarm) out.alarm.sent = true;
     }
-    for (const [id, p] of Object.entries(mine.parts)) if (!out.parts[id] && !old.parts[id] && p.how !== 'control') { grant(out, id, p.how, p.at); }
+    for (const [id, p] of Object.entries(mine.parts)) if (!out.parts[id] && !old.parts[id] && p.how !== 'control') { grant(out, id, p.how, p.at); if (p.said && out.parts[id]) out.parts[id].said = p.said; }
     out.unseen = [];
     for (const k of ['waiting', 'hints']) for (const [id, t] of Object.entries(mine[k])) if (!out.parts[id] && !out[k][id] && old[k]?.[id] !== t) out[k][id] = t;
     for (const [id, n] of Object.entries(mine.tries)) out.tries[id] = Math.max(n, out.tries[id] || 0);
@@ -155,7 +155,11 @@ export function radioCode(s, text, now = Date.now()) {
 
 export function tryAnswer(s, id, text, now = Date.now()) {
   const m = byId(id), r = m && checkAnswer(m, text);
-  if (r) { grant(s, id, r, now); return true; }
+  if (r) {
+    if (m.time && r === 'answer' && !s.parts[id]) crewSays(s, `The Mars watch says ${readTime(text)}.`, {}, now);
+    if (grant(s, id, r, now) && m.time && r === 'answer') s.parts[id].said = readTime(text);
+    return true;
+  }
   s.tries[id] = (s.tries[id] || 0) + 1;
   return false;
 }

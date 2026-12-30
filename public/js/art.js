@@ -104,6 +104,7 @@ export function planetScene(have) {
   ${have.has('robot') ? robot : ''}
   ${have.has('pennant') ? `<g transform="translate(24 520)"><path d="M0 0V-80" stroke="${C.steel}" stroke-width="3"/><path class="flag" d="M1 -80L40 -68L1 -54Z" fill="${C.teal}"/><circle cx="12" cy="-67" r="4" fill="${C.gold}"/></g>` : ''}
   ${have.has('galley') ? `<g transform="translate(150 540)"><path d="M-20 -14h40v4h-40ZM-15 -10l-4 14M15 -10l4 14" stroke="${C.cream2}" stroke-width="3" fill="${C.cream2}"/><path d="M-10 -26h12v12h-12Z" fill="${C.rust}"/><path d="M2 -23q7 0 0 6" stroke="${C.rust}" stroke-width="2" fill="none"/><path class="steam" d="M-7 -30q-4 -6 0 -11t0 -10" stroke="#fff" stroke-width="2" fill="none"/></g>` : ''}
+  ${have.has('clock') ? `<g transform="translate(252 546)"><path d="M0 0V-30M-10 0H10" stroke="${C.steel}" stroke-width="4" stroke-linecap="round"/><rect x="-26" y="-52" width="52" height="26" rx="13" fill="${C.brass}" stroke="${C.ink}" stroke-width="1.500"/><circle cx="-13" cy="-39" r="10" fill="#bfe3e0"/><circle cx="13" cy="-39" r="10" fill="#f0a07a"/><path d="M-13 -46v7l5 3M13 -39l-5 -4M13 -39l6 -2" stroke="${C.ink}" stroke-width="2" stroke-linecap="round" fill="none"/></g>` : ''}
   <g class="critter"><g transform="translate(0 566)"><ellipse rx="12" ry="9" fill="${C.teal}"/><path d="M-4 -8v-9M4 -8v-9" stroke="${C.teal}" stroke-width="2"/><circle cx="-4" cy="-19" r="4" fill="#fff"/><circle cx="4" cy="-19" r="4" fill="#fff"/><circle cx="-3" cy="-19" r="1.800"/><circle cx="5" cy="-19" r="1.800"/><path d="M-6 8v5M0 9v5M6 8v5" stroke="${C.teal2}" stroke-width="3"/></g></g>
   </svg>`;
 }
@@ -139,6 +140,7 @@ const I = {
   pennant: '<path d="M10 4v40M10 8l30 9-30 10"/>',
   galley: '<path d="M8 18h24v16q0 8-8 8h-8q-8 0-8-8ZM32 22q10 0 8 7t-10 5M15 12q-3-4 0-8M24 12q-3-4 0-8"/>',
   patch: '<circle cx="24" cy="24" r="20"/><path d="M24 9l5 11-2 9h-6l-2-9ZM8 32q16 8 32-6M21 29l-2 6M27 29l2 6"/>',
+  clock: '<circle cx="16" cy="24" r="12"/><circle cx="34" cy="24" r="11"/><path d="M16 16v8l5 4M34 24l-5-4M34 24l6-2"/>',
   star: '<path d="M24 4l6 13 14 2-10 10 2 14-12-7-12 7 2-14L4 19l14-2Z"/>',
 };
 export const icon = slot => `<svg viewBox="0 0 48 48" class="ico" aria-hidden="true">${I[slot] || ''}</svg>`;
