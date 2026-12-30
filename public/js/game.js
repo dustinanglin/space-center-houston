@@ -330,7 +330,7 @@ function adopt(theirs) {
   commit(true);
 }
 async function sync() {
-  if (S.phase === 'intro' && !S.ship) return;
+  if (S.phase === 'intro' && !S.ship && !snap) return; // nothing to share until the ship has a name
   if (busy) { again = true; return; }
   busy = true;
   try {
