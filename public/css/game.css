@@ -133,7 +133,7 @@ textarea{display:block;width:100%;padding:10px 12px;border:2px solid var(--brass
 .steam{animation:steam 2.500s ease-out infinite}.spark{animation:sparkle 2.100s linear infinite}.weld{animation:sparkle .7s steps(3) infinite}
 .groan{transform-origin:50% 90%;animation:groan 6s ease-in-out infinite}
 .bob{transform-origin:50% 100%;animation:bob 2.600s ease-in-out infinite}.b2{animation-delay:-1.100s}
-.wave{transform-origin:0 100%;animation:wave 2.200s ease-in-out infinite}.flag{transform-origin:0 50%;animation:flag 1.800s ease-in-out infinite alternate}
+.wave{transform-origin:0 100%;animation:wave 2.200s ease-in-out infinite}.reach{transform-origin:250px 218px;animation:reach 5s ease-in-out infinite}.flag{transform-origin:0 50%;animation:flag 1.800s ease-in-out infinite alternate}
 .critter{animation:critter 24s linear infinite}.critter g{animation:hop .6s ease-in-out infinite alternate}
 .cruise{animation:cruise 5s ease-in-out infinite alternate}.flame{transform-origin:50% 0;animation:flame .16s linear infinite alternate}
 .meteor{animation:meteor 1.400s linear infinite}
@@ -146,7 +146,7 @@ textarea{display:block;width:100%;padding:10px 12px;border:2px solid var(--brass
 @keyframes steam{0%{transform:translateY(5px);opacity:0}40%{opacity:.9}100%{transform:translateY(-8px);opacity:0}}
 @keyframes sparkle{0%,55%{opacity:0}60%,80%{opacity:1}100%{opacity:0}}
 @keyframes groan{50%{transform:rotate(1.200deg)}}@keyframes bob{50%{transform:translateY(-3px)}}
-@keyframes wave{0%,60%,100%{transform:rotate(0)}70%,90%{transform:rotate(-35deg)}80%{transform:rotate(10deg)}}
+@keyframes reach{50%{transform:rotate(-9deg)}}@keyframes wave{0%,60%,100%{transform:rotate(0)}70%,90%{transform:rotate(-35deg)}80%{transform:rotate(10deg)}}
 @keyframes flag{from{transform:skewY(-5deg)}to{transform:skewY(7deg) scaleX(.93)}}
 @keyframes critter{0%{transform:translateX(-40px)}45%,60%{transform:translateX(270px)}100%{transform:translateX(450px)}}@keyframes hop{to{transform:translateY(-6px)}}
 @keyframes cruise{from{transform:translate(-6px,6px)}to{transform:translate(8px,-10px)}}@keyframes flame{from{transform:scaleY(.82)}to{transform:scaleY(1.100)}}

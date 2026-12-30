@@ -145,6 +145,17 @@ export const MISSIONS = [
     fact: 'This booster delivered supplies to the space station twice in 2017, landing itself upright both times.',
   },
   {
+    id: 'arm', slot: 'arm', zone: 'yard', code: 'REACHOUT', type: 'photo',
+    part: 'Long-Reach Robot Arm',
+    title: 'Borrow a helping hand',
+    story: 'Some parts are too far out on the hull to bolt on by hand. A friendly neighbor of America once built a giant arm for exactly this job, and signed it with a flag.',
+    where: 'Go inside the space shuttle and find the payload bay, the huge cargo space in the middle. Look for a very long arm.',
+    find: 'Robot arm in the shuttle\'s payload bay',
+    task: 'Find the flag of one of America\'s neighbors inside the payload bay, and send Mission Control a photo of it.',
+    hint: 'This neighbor is to the north, and its flag has a red maple leaf. Look along the robot arm. It is called the Canadarm.',
+    fact: 'Canada built the shuttle\'s robot arm. It was about 50 feet long, and it moved satellites, cargo and even astronauts around in space.',
+  },
+  {
     id: 'crew', slot: 'patch', zone: 'crews', code: 'ALLABOARD', type: 'photo',
     part: 'Official Mission Patch',
     title: 'Join the crew wall',

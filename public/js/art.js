@@ -56,6 +56,7 @@ export function shipSVG(have, { ghost = true, flame = false, id = 's' } = {}) {
   <g>${[172, 200, 228].map((x, i) => `<circle cx="${x}" cy="${307 + (i === 1 ? 3 : 0)}" r="4.5" fill="${lit ? C.gold : '#4d4632'}" ${lit ? `class="blink" style="animation-delay:-${i * 0.5}s"` : ''}/>`).join('')}</g>
   ${has('star') ? `<path d="M200 142l6.5 13.5 14.500 2-10.500 10.300 2.600 14.700L200 175.500l-13.100 7 2.600-14.700L179 157.500l14.500-2Z" fill="${C.gold}" stroke="#7a4a00" stroke-width="1.500"/>` : ''}
   ${has('patch') ? `<g transform="translate(187 373)"><circle r="16" fill="${C.ink}" stroke="${C.gold}" stroke-width="2.500"/><path d="M-13 7a15 15 0 0 0 26 0q-13 -8 -26 0" fill="${C.rust}"/><path d="M0 -11l4 9-1 6h-6l-1-6Z" fill="${C.cream}"/><path d="M-12 3Q0 -7 12 -3" stroke="${C.teal}" stroke-width="2.500" fill="none"/><circle cx="-8" cy="-6" r="1.300" fill="#fff"/><circle cx="8" cy="-8" r="1.300" fill="#fff"/></g>` : g('patch', 'M171 373a16 16 0 1 0 32 0a16 16 0 1 0-32 0')}
+  ${has('arm') ? `<g><rect x="240" y="212" width="16" height="14" rx="4" fill="${C.brass}" stroke="${C.ink}" stroke-width="1"/><g class="reach"><path d="M250 218L296 184L330 214" stroke="${C.ink}" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" fill="none"/><path d="M250 218L296 184L330 214" stroke="${C.cream}" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" fill="none"/><path d="M266 206l12 -9" stroke="${C.rust}" stroke-width="7"/><circle cx="250" cy="218" r="6" fill="${C.steel}" stroke="${C.ink}"/><circle cx="296" cy="184" r="6" fill="${C.steel}" stroke="${C.ink}"/><path d="M330 214l12 0M330 214l2 13" stroke="${C.steel}" stroke-width="4" stroke-linecap="round"/><circle cx="330" cy="214" r="5" fill="${C.gold}" stroke="${C.ink}"/></g></g>` : g('arm', 'M250 218L296 184L330 214')}
   ${has('compass') ? `<g><path d="M200 114V84" stroke="${C.steel}" stroke-width="4"/><g class="spin"><ellipse cx="200" cy="78" rx="19" ry="6" fill="none" stroke="${C.brass}" stroke-width="3"/><circle cx="219" cy="78" r="3" fill="${C.gold}"/></g><circle cx="200" cy="78" r="9" fill="#dfe6e2"/><circle cx="197" cy="76" r="2" fill="#a9b5b2"/><circle cx="203" cy="81" r="1.500" fill="#a9b5b2"/></g>` : g('compass', 'M200 112V88M191 78a9 9 0 1 0 18 0a9 9 0 1 0-18 0')}
   `;
 }
@@ -110,7 +111,7 @@ export function planetScene(have) {
   </svg>`;
 }
 
-export const ALL_SLOTS = new Set(['legs', 'robot', 'power', 'fuel', 'suits', 'shield', 'air', 'compass', 'wings', 'engine', 'patch']);
+export const ALL_SLOTS = new Set(['legs', 'robot', 'power', 'fuel', 'suits', 'shield', 'air', 'compass', 'wings', 'engine', 'patch', 'arm']);
 
 export function spaceScene({ planet = true, have = ALL_SLOTS, meteors = false, flame = true, y = 0 } = {}) {
   const r = rnd(42); let m = '';
@@ -143,6 +144,7 @@ const I = {
   patch: '<circle cx="24" cy="24" r="20"/><path d="M24 9l5 11-2 9h-6l-2-9ZM8 32q16 8 32-6M21 29l-2 6M27 29l2 6"/>',
   clock: '<circle cx="16" cy="24" r="12"/><circle cx="34" cy="24" r="11"/><path d="M16 16v8l5 4M34 24l-5-4M34 24l6-2"/>',
   projector: '<circle cx="16" cy="12" r="8"/><circle cx="33" cy="12" r="8"/><path d="M10 21h28v15H10ZM10 25L3 21v15l7-4M18 36l-4 9M30 36l4 9"/>',
+  arm: '<path d="M4 44h16M12 44V32L28 12l12 12M40 24l5 1M40 24l-1 6"/><circle cx="12" cy="32" r="4"/><circle cx="28" cy="12" r="4"/>',
   star: '<path d="M24 4l6 13 14 2-10 10 2 14-12-7-12 7 2-14L4 19l14-2Z"/>',
 };
 export const icon = slot => `<svg viewBox="0 0 48 48" class="ico" aria-hidden="true">${I[slot] || ''}</svg>`;

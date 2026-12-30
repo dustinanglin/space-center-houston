@@ -10,7 +10,7 @@ const fresh = () => Object.assign(newState('ABCDEF'), { phase: 'play', ship: 'Co
 test('content is complete and codes are unique', () => {
   const codes = [...MISSIONS, ...ALARMS].map(m => m.code);
   assert.equal(new Set(codes).size, codes.length);
-  assert.equal(CORE.length, 11);
+  assert.equal(CORE.length, 12);
   for (const m of MISSIONS) { assert.ok(ZONES[m.zone]); assert.ok(m.hint && m.fact && m.task && m.slot); if (m.type === 'answer' && !m.time) assert.ok(m.answers.length && m.placeholder); }
 });
 test('answers are forgiving but not wrong', () => {
