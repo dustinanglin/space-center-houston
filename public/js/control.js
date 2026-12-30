@@ -179,10 +179,14 @@ function ping() {
     try { for (const [f, t] of [[660, 0], [880, 0.18]]) { const o = ac.createOscillator(), v = ac.createGain(); v.gain.value = 0.15; o.frequency.value = f; o.connect(v).connect(ac.destination); o.start(ac.currentTime + t); o.stop(ac.currentTime + t + 0.16); } } catch {}
   }
   seenCrew = crew;
-  const n = Object.keys(g.waiting).length + Object.keys(g.hints).length + (g.alarm?.sent ? 1 : 0);
+  const n = Object.keys(g.waiting).filter(id => !onWay(g, id)).length + Object.keys(g.hints).length + (g.alarm?.sent && !onWay(g) ? 1 : 0);
   document.title = n ? `(${n}) Mission Control` : 'Mission Control';
 }
 
+// The last order about a photo or an alarm that their phone has not picked up yet.
+const onWay = (g, id) => (g.pending || []).filter(o => id ? o.mission === id && ['grant', 'retry', 'revoke'].includes(o.type) : o.type === 'alarm-ok' || o.type === 'alarm-cancel').pop()?.type;
+const waitNote = 'It is saved and will reach their phone when the game is open on their screen with a signal. You do not need to send it again.';
+const nudge = text => `<div class="acts"><a class="btn" href="${esc(`sms:${crewPhone()}?&body=${encodeURIComponent(text)}`)}">Text them to open the game</a></div>`;
 const picture = (g, l) => !l ? '<p>Look in your text messages for this one.</p>' : l.failed ? '<p><b>The photo could not be sent.</b> Ask for another.</p>' : !l.sent ? '<p><b>Photo on its way.</b> It appears here when it arrives.</p>'
   : (u => u ? `<button class="shot" data-zoom aria-label="Enlarge photo"><img class="pic" alt="Photo from the crew" data-photo="${l.photo}" src="${u}"></button>` : '<p><b>Loading the photo.</b></p>')(photoUrl(g.code, l.photo, draw));
 function chat(g) {
@@ -202,11 +206,11 @@ const timeNote = p => p?.said ? `<p><b>They entered:</b> ${esc(p.said)} at ${clo
   : `<p><b>Answer:</b> any clock time is accepted, because the display may not match exactly.</p><p><b>Calculated Mars time now:</b> about ${marsTime()}</p>`;
 
 function missionCard(m, g) {
-  const p = g?.parts[m.id], w = g?.waiting[m.id], n = g?.tries[m.id];
-  return `<details id="d-${m.id}" class="${p ? 'done' : w ? 'wait' : ''}"><summary><span>${m.part}</span><em>${p ? 'Installed' : w ? 'Photo sent' : n ? `${n} wrong` : m.bonus ? 'Bonus' : 'Not yet'}</em></summary><div class="in">
+  const p = g?.parts[m.id], sent = !p && g && onWay(g, m.id) === 'grant', w = g?.waiting[m.id], n = g?.tries[m.id];
+  return `<details id="d-${m.id}" class="${p ? 'done' : w ? 'wait' : ''}"><summary><span>${m.part}</span><em>${p ? 'Installed' : sent ? 'On its way' : w ? 'Photo sent' : n ? `${n} wrong` : m.bonus ? 'Bonus' : 'Not yet'}</em></summary><div class="in">
     <p><b>${ZONES[m.zone].real}:</b> ${m.really || m.find}</p><p>${m.task}</p>${m.time ? timeNote(p) : m.type === 'answer' ? `<p><b>Answer:</b> ${m.answers[0]}</p>` : ''}
     <p><b>Hint:</b> ${m.hint}</p><p><b>Code to text if there is no signal:</b> <span class="mono">${m.code}</span></p>
-    <div class="acts"><button class="btn plain" data-hint="${m.id}">Send hint</button>${p ? `<button class="btn plain" data-cmd="revoke" data-m="${m.id}">Take back</button>` : `<button class="btn" data-cmd="grant" data-m="${m.id}">Give them this part</button>`}</div></div></details>`;
+    <div class="acts"><button class="btn plain" data-hint="${m.id}">Send hint</button>${p ? `<button class="btn plain" data-cmd="revoke" data-m="${m.id}">Take back</button>` : sent ? '' : `<button class="btn" data-cmd="grant" data-m="${m.id}">Give them this part</button>`}</div></div></details>`;
 }
 
 let last = '', chatShown = '';
@@ -223,8 +227,12 @@ function draw() {
       if (other) h += `<div class="need"><h3>Another crew is playing: ${names(other)}</h3><p>You are looking at ${names(g)}, which is not open right now.</p><div class="acts"><button class="btn" data-show="${other.code}">Switch to ${names(other)}</button></div></div>`;
       if (calling?.code === g.code && (g.lastCmd >= calling.id || Date.now() - calling.at > 1800000)) call(null);
       if (calling?.code === g.code) h += `<div class="need" id="calling"><h3>Alarm sent: ${esc(calling.title)}</h3><p>Their phone has not shown it yet. The countdown starts when it does.</p>${buzzLink()}</div>`;
-      if (g.alarm) { const s = Math.round((g.alarm.endsAt - Date.now()) / 1000); h += `<div class="need"><h3>Alarm: ${esc(g.alarm.title)}</h3><p>${s > 0 ? `About ${s > 90 ? Math.round(s / 60) + ' min' : Math.ceil(s / 10) * 10 + ' seconds'} left.` : 'Time is up. You can still save them.'} ${g.alarm.sent ? '<b>The crew sent proof.</b>' : ''}</p>${g.alarm.sent ? picture(g, latestPhoto({ log: g.log.filter(l => l.alarm ? l.alarm === g.alarm.startedAt : l.t >= g.alarm.startedAt) }, 'alarm')) : ''}${g.alarm.sent ? '' : buzzLink()}<div class="acts"><button class="btn" data-cmd="alarm-ok">Crisis averted</button><button class="btn ghost" data-cmd="alarm-cancel">Cancel alarm</button></div></div>`; }
-      for (const id of Object.keys(g.waiting)) { const m = byId(id); if (m) h += `<div class="need"><h3>Photo to check: ${m.part}</h3><p>${m.task}</p>${picture(g, latestPhoto(g, id))}<div class="acts">${m.ratings ? m.ratings.map(([label], i) => `<button class="btn" data-cmd="grant" data-m="${id}" data-rate="${i}">${label}</button>`).join('') : `<button class="btn" data-cmd="grant" data-m="${id}">Approve photo</button>`}<button class="btn ghost" data-cmd="retry" data-m="${id}">Ask for another</button></div></div>`; }
+      const ended = onWay(g);
+      if (g.alarm && ended) h += `<div class="need sent"><h3>${ended === 'alarm-ok' ? 'Crisis averted' : 'Alarm cancelled'}: on its way</h3><p>${waitNote}</p>${nudge('Crisis update from Mission Control! Open your ship.')}</div>`;
+      else if (g.alarm) { const s = Math.round((g.alarm.endsAt - Date.now()) / 1000); h += `<div class="need"><h3>Alarm: ${esc(g.alarm.title)}</h3><p>${s > 0 ? `About ${s > 90 ? Math.round(s / 60) + ' min' : Math.ceil(s / 10) * 10 + ' seconds'} left.` : 'Time is up. You can still save them.'} ${g.alarm.sent ? '<b>The crew sent proof.</b>' : ''}</p>${g.alarm.sent ? picture(g, latestPhoto({ log: g.log.filter(l => l.alarm ? l.alarm === g.alarm.startedAt : l.t >= g.alarm.startedAt) }, 'alarm')) : ''}${g.alarm.sent ? '' : buzzLink()}<div class="acts"><button class="btn" data-cmd="alarm-ok">Crisis averted</button><button class="btn ghost" data-cmd="alarm-cancel">Cancel alarm</button></div></div>`; }
+      for (const id of Object.keys(g.waiting)) { const m = byId(id), sent = onWay(g, id);
+        if (m && sent) { h += `<div class="need sent"><h3>${sent === 'grant' ? 'Approved' : sent === 'retry' ? 'Asked for another photo' : 'Taken back'}: ${m.part}</h3><p>${waitNote}</p>${nudge('News from Mission Control about your photo! Open your ship.')}</div>`; continue; }
+        if (m) h += `<div class="need"><h3>Photo to check: ${m.part}</h3><p>${m.task}</p>${picture(g, latestPhoto(g, id))}<div class="acts">${m.ratings ? m.ratings.map(([label], i) => `<button class="btn" data-cmd="grant" data-m="${id}" data-rate="${i}">${label}</button>`).join('') : `<button class="btn" data-cmd="grant" data-m="${id}">Approve photo</button>`}<button class="btn ghost" data-cmd="retry" data-m="${id}">Ask for another</button></div></div>`; }
       for (const id of Object.keys(g.hints)) { const m = byId(id); if (m) h += `<div class="need"><h3>Hint wanted: ${m.part}</h3><p>${m.hint}</p><div class="acts"><button class="btn" data-hint="${id}">Send this hint</button></div></div>`; }
       h += alertsPanel() + `<div class="feed"><h2>Radio</h2><span id="fresh"></span><button class="btn plain" data-refresh>Refresh</button></div><form data-form="msg"><textarea id="msg" rows="2" maxlength="400" aria-label="Message to the crew" placeholder="Message the crew"></textarea><button class="btn">Send</button></form><div class="chat scroll" id="chat">${chat(g)}</div>`;
     } else h += '<div class="need"><h3>No crew yet</h3><p>Send the game link to their phone. They will appear here once they name the ship.</p></div>' + alertsPanel();

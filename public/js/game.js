@@ -422,7 +422,10 @@ async function sync() {
   busy = false;
   if (again) { again = false; setTimeout(sync, 150); }
 }
-function fetchFor(ms, url, opt) { const c = new AbortController(), t = setTimeout(() => c.abort(), ms); return fetch(url, { ...opt, signal: c.signal }).finally(() => clearTimeout(t)); }
+function fetchFor(ms, url, opt) { const c = new AbortController(), t = setTimeout(() => c.abort(), ms); 
+  // The limit covers the whole reply. A reply that stops halfway would otherwise block every later sync until a reload.
+  return fetch(url, { ...opt, signal: c.signal }).then(async r => { const body = await r.text(); return { ok: r.ok, status: r.status, json: () => JSON.parse(body) }; }).finally(() => clearTimeout(t));
+}
 
 /** Mission Control deleted this game, so the phone goes back to the title screen with a new crew code. */
 function closed() {
