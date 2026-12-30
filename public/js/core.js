@@ -71,7 +71,7 @@ const copy = o => JSON.parse(JSON.stringify(o));
 export function crewSays(s, text, { photo, ref } = {}, now = Date.now()) {
   text = String(text || '').trim().slice(0, 300);
   if (!text && !photo) return false;
-  say(s, text, 'CREW', now, { ...(photo ? { photo, sent: false } : {}), ...(ref ? { ref } : {}) });
+  say(s, text, 'CREW', now, { ...(photo ? { photo, sent: false } : {}), ...(ref ? { ref } : {}), ...(ref === 'alarm' && s.alarm ? { alarm: s.alarm.startedAt } : {}) });
   if (photo && byId(ref) && !s.parts[ref]) { s.waiting[ref] = now; delete s.hints[ref]; }
   if (photo && ref === 'alarm' && s.alarm) s.alarm.sent = true;
   return true;

@@ -13,6 +13,7 @@ summary{display:flex;align-items:center;gap:10px;min-height:54px;padding:8px 14p
 summary span{flex:1}summary em{font-style:normal;font-size:16px;padding:2px 8px;border-radius:6px;background:#e4d3a8}
 .done>summary em{background:#2b7672;color:#fff}.wait>summary em{background:var(--gold)}
 .in{padding:0 14px 14px}.in p{margin:0 0 8px}
+.feed{display:flex;align-items:center;gap:12px;margin-top:22px}#ctl .feed h2{margin:0}.feed span{flex:1;font-size:16px;opacity:.85}#ctl .feed .btn{width:auto;min-width:104px}
 #ctl .btn{font-size:18px;min-height:48px}#ctl .danger{background:var(--rust);color:#fff;box-shadow:0 4px 0 #84290f}
 #ctl .plain{background:transparent;color:var(--cream);box-shadow:inset 0 0 0 2px var(--cream)}.in .btn.plain,.status .btn.plain{color:var(--ink)!important;box-shadow:inset 0 0 0 2px var(--ink)!important}
 textarea,select{width:100%;padding:10px 12px;border:2px solid var(--brass);border-radius:8px;background:#fffaf0;color:var(--ink);font:400 18px Barlow,sans-serif}select{min-height:50px}

@@ -1,4 +1,5 @@
 import { MISSIONS, CORE, ALARMS, ZONES, byId, marsTime } from './missions.js';
+import { photoUrl } from './photos.js';
 import { LAUNCH_CODE, ALLCLEAR_CODE, latestPhoto, upgrade } from './core.js';
 
 const $ = s => document.querySelector(s), root = $('#ctl');
@@ -23,10 +24,14 @@ const ago = t => { const s = Math.max(0, Math.round((now - t) / 1000)); return s
 function toast(t) { const e = $('#toast'); e.textContent = t; e.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove('on'), 2800); }
 
 async function api(path, body) {
-  const r = await fetch('api/host/' + path, { method: body ? 'POST' : 'GET', headers: { 'x-host-key': store.get('key'), ...(body ? { 'content-type': 'application/json' } : {}) }, body: body && JSON.stringify(body) });
+  // On a weak signal a request can hang forever, so give up and let the next one try.
+  const c = new AbortController(), t = setTimeout(() => c.abort(), 12000);
+  try {
+  const r = await fetch('api/host/' + path, { signal: c.signal, method: body ? 'POST' : 'GET', headers: { 'x-host-key': store.get('key'), ...(body ? { 'content-type': 'application/json' } : {}) }, body: body && JSON.stringify(body) });
   if (r.status === 401) throw new Error('That passcode is not right.');
   if (!r.ok) throw new Error('Mission Control is having trouble. Trying again.');
-  return r.json();
+  return await r.json();
+  } finally { clearTimeout(t); }
 }
 async function send(type, payload = {}, note = 'Sent') {
   const g = game(); if (!g) return toast('No crew is connected yet.');
@@ -119,25 +124,47 @@ async function doAsked() {
   refresh();
 }
 
-let timer;
+let timer, turn = 0, began = 0, heard = 0;
 async function refresh() {
   clearTimeout(timer);
+  const mine = ++turn; began = Date.now(); let ok = false;
   if (store.get('key')) {
-    try { const r = await api('games?for=' + encodeURIComponent(sel)); games = r.games.map(upgrade); now = r.now; problem = '';
+    try { const r = await api('games?for=' + encodeURIComponent(sel)); if (mine !== turn) return true; games = r.games.map(upgrade); now = r.now; problem = ''; heard = Date.now(); ok = true;
       // Stay on one crew. Without this the page would jump to whichever phone spoke last.
       if (games.length && !games.some(g => g.code === sel)) { sel = games[0].code; store.set('game', sel); seenCrew = null; }
       ping(); }
-    catch (e) { problem = navigator.onLine === false || e instanceof TypeError ? 'No signal. Codes below still work by text.' : e.message; if (/passcode/.test(problem)) store.set('key', ''); }
+    catch (e) { if (mine !== turn) return false; problem = navigator.onLine === false || e instanceof TypeError || e.name === 'AbortError' ? 'No signal. Codes below still work by text.' : e.message; if (/passcode/.test(problem)) store.set('key', ''); }
   }
-  draw(); showGoal();
+  draw(); showGoal(); freshness();
   timer = setTimeout(refresh, document.hidden ? 20000 : 4000);
+  return ok;
+}
+function freshness() {
+  const e = $('#fresh'); if (!e) return;
+  const s = Math.round((Date.now() - heard) / 1000);
+  e.textContent = !heard ? 'Connecting' : s < 8 ? 'Up to date' : `Last updated ${s < 90 ? `${s} seconds` : `${Math.round(s / 60)} min`} ago`;
+}
+// Keeps the page going if the phone paused it, which can stop the timer above.
+setInterval(() => { freshness(); if (!document.hidden && Date.now() - began > 16000) refresh(); }, 2000);
+for (const ev of ['pageshow', 'focus', 'online']) addEventListener(ev, () => { if (Date.now() - began > 1500) refresh(); });
+
+// The Home Screen app has no reload button, so Refresh also picks up a new version of this page.
+let newer = false;
+if (navigator.serviceWorker?.controller) navigator.serviceWorker.addEventListener('controllerchange', () => { newer = true; });
+async function refreshNow(b) {
+  b.disabled = true; b.textContent = 'Checking';
+  const [ok] = await Promise.all([refresh(), navigator.serviceWorker?.getRegistration().then(r => r?.update()).catch(() => {})]);
+  if (ok) await new Promise(r => setTimeout(r, 700));
+  if (ok && newer && !$('#msg')?.value) return location.reload();
+  const again = $('[data-refresh]'); if (again) { again.disabled = false; again.textContent = 'Refresh'; }
+  toast(ok ? 'Up to date' : 'No signal. Try again in a moment.');
 }
 /** Brings the photo from an alert into view once it is on the page. */
 function showGoal() {
   if (!goal) return;
   if (Date.now() > goal.until) { goal = null; return; }
   if (game()?.code !== store.get('game')) return;
-  const img = goal.photo && $(`img[src$="/${CSS.escape(goal.photo)}"]`);
+  const img = goal.photo && $(`img[data-photo="${CSS.escape(goal.photo)}"]`);
   if (goal.photo && !img) return;
   goal = null; (img || $('#chat'))?.scrollIntoView({ block: 'center' });
 }
@@ -157,7 +184,7 @@ function ping() {
 }
 
 const picture = (g, l) => !l ? '<p>Look in your text messages for this one.</p>' : l.failed ? '<p><b>The photo could not be sent.</b> Ask for another.</p>' : !l.sent ? '<p><b>Photo on its way.</b> It appears here when it arrives.</p>'
-  : `<button class="shot" data-zoom aria-label="Enlarge photo"><img class="pic" alt="Photo from the crew" src="api/photo/${g.code}/${l.photo}"></button>`;
+  : (u => u ? `<button class="shot" data-zoom aria-label="Enlarge photo"><img class="pic" alt="Photo from the crew" data-photo="${l.photo}" src="${u}"></button>` : '<p><b>Loading the photo.</b></p>')(photoUrl(g.code, l.photo, draw));
 function chat(g) {
   const wait = sending.filter(x => x.code === g.code && x.id > g.lastCmd).reverse().map(x => `<div class="msg mine"><b>You</b> <time>On its way</time><p>${esc(x.text)}</p></div>`).join('');
   return wait + (g.log.slice().reverse().map(l => {
@@ -182,7 +209,7 @@ function missionCard(m, g) {
     <div class="acts"><button class="btn plain" data-hint="${m.id}">Send hint</button>${p ? `<button class="btn plain" data-cmd="revoke" data-m="${m.id}">Take back</button>` : `<button class="btn" data-cmd="grant" data-m="${m.id}">Give them this part</button>`}</div></div></details>`;
 }
 
-let last = '';
+let last = '', chatShown = '';
 function draw() {
   let h;
   if (!store.get('key')) h = `<h1>Mission Control</h1><p>Enter your passcode to run the mission.</p><form data-form="key"><input id="key" type="password" aria-label="Passcode" autocomplete="current-password"><button class="btn" style="margin-top:10px">Open Mission Control</button></form><p class="flash">${esc(problem)}</p>`;
@@ -196,10 +223,10 @@ function draw() {
       if (other) h += `<div class="need"><h3>Another crew is playing: ${names(other)}</h3><p>You are looking at ${names(g)}, which is not open right now.</p><div class="acts"><button class="btn" data-show="${other.code}">Switch to ${names(other)}</button></div></div>`;
       if (calling?.code === g.code && (g.lastCmd >= calling.id || Date.now() - calling.at > 1800000)) call(null);
       if (calling?.code === g.code) h += `<div class="need" id="calling"><h3>Alarm sent: ${esc(calling.title)}</h3><p>Their phone has not shown it yet. The countdown starts when it does.</p>${buzzLink()}</div>`;
-      if (g.alarm) { const s = Math.round((g.alarm.endsAt - Date.now()) / 1000); h += `<div class="need"><h3>Alarm: ${esc(g.alarm.title)}</h3><p>${s > 0 ? `About ${s > 90 ? Math.round(s / 60) + ' min' : Math.ceil(s / 10) * 10 + ' seconds'} left.` : 'Time is up. You can still save them.'} ${g.alarm.sent ? '<b>The crew sent proof.</b>' : ''}</p>${g.alarm.sent ? picture(g, latestPhoto({ log: g.log.filter(l => l.t >= g.alarm.startedAt) }, 'alarm')) : ''}${g.alarm.sent ? '' : buzzLink()}<div class="acts"><button class="btn" data-cmd="alarm-ok">Crisis averted</button><button class="btn ghost" data-cmd="alarm-cancel">Cancel alarm</button></div></div>`; }
+      if (g.alarm) { const s = Math.round((g.alarm.endsAt - Date.now()) / 1000); h += `<div class="need"><h3>Alarm: ${esc(g.alarm.title)}</h3><p>${s > 0 ? `About ${s > 90 ? Math.round(s / 60) + ' min' : Math.ceil(s / 10) * 10 + ' seconds'} left.` : 'Time is up. You can still save them.'} ${g.alarm.sent ? '<b>The crew sent proof.</b>' : ''}</p>${g.alarm.sent ? picture(g, latestPhoto({ log: g.log.filter(l => l.alarm ? l.alarm === g.alarm.startedAt : l.t >= g.alarm.startedAt) }, 'alarm')) : ''}${g.alarm.sent ? '' : buzzLink()}<div class="acts"><button class="btn" data-cmd="alarm-ok">Crisis averted</button><button class="btn ghost" data-cmd="alarm-cancel">Cancel alarm</button></div></div>`; }
       for (const id of Object.keys(g.waiting)) { const m = byId(id); if (m) h += `<div class="need"><h3>Photo to check: ${m.part}</h3><p>${m.task}</p>${picture(g, latestPhoto(g, id))}<div class="acts">${m.ratings ? m.ratings.map(([label], i) => `<button class="btn" data-cmd="grant" data-m="${id}" data-rate="${i}">${label}</button>`).join('') : `<button class="btn" data-cmd="grant" data-m="${id}">Approve photo</button>`}<button class="btn ghost" data-cmd="retry" data-m="${id}">Ask for another</button></div></div>`; }
       for (const id of Object.keys(g.hints)) { const m = byId(id); if (m) h += `<div class="need"><h3>Hint wanted: ${m.part}</h3><p>${m.hint}</p><div class="acts"><button class="btn" data-hint="${id}">Send this hint</button></div></div>`; }
-      h += alertsPanel() + `<h2>Radio</h2><form data-form="msg"><textarea id="msg" rows="2" maxlength="400" aria-label="Message to the crew" placeholder="Message the crew"></textarea><button class="btn">Send</button></form><div class="chat scroll" id="chat">${chat(g)}</div>`;
+      h += alertsPanel() + `<div class="feed"><h2>Radio</h2><span id="fresh"></span><button class="btn plain" data-refresh>Refresh</button></div><form data-form="msg"><textarea id="msg" rows="2" maxlength="400" aria-label="Message to the crew" placeholder="Message the crew"></textarea><button class="btn">Send</button></form><div class="chat scroll" id="chat">${chat(g)}</div>`;
     } else h += '<div class="need"><h3>No crew yet</h3><p>Send the game link to their phone. They will appear here once they name the ship.</p></div>' + alertsPanel();
     h += `<h2>Master alarm</h2>${ALARMS.map(a => `<details id="a-${a.id}"><summary><span>${a.title}</span><em>${a.secs >= 120 ? a.secs / 60 + ' min' : a.secs + ' sec'}</em></summary><div class="in"><p>${a.text}</p><p><b>Code to text if there is no signal:</b> <span class="mono">${a.code}</span></p><button class="btn danger" data-alarm="${a.id}">Trigger alarm</button></div></details>`).join('')}
       <details id="a-custom"><summary><span>Make your own</span></summary><div class="in"><form data-form="custom"><label>Name<input id="ct" maxlength="50" placeholder="Snack emergency"></label><label>What must they do?<textarea id="cx" rows="2" maxlength="300"></textarea></label><label>Minutes<input id="cm" type="number" inputmode="numeric" min="1" max="60" value="3"></label><button class="btn danger">Trigger alarm</button></form></div></details>
@@ -213,10 +240,10 @@ function draw() {
   if (h === last) return;
   // Never redraw under someone who is typing or choosing.
   const act = document.activeElement;
-  if (last && act?.matches('input,textarea,select') && root.contains(act) && store.get('key')) { const c = $('#chat'), g = game(); if (c && g) c.innerHTML = chat(g); return; }
+  if (last && act?.matches('input,textarea,select') && root.contains(act) && store.get('key')) { const c = $('#chat'), g = game(); if (c && g) { const t = chat(g); if (t !== chatShown) { chatShown = t; c.innerHTML = t; } } return; }
   const open = [...root.querySelectorAll('details[open]')].map(d => d.id);
   const vals = [...root.querySelectorAll('#msg,#ct,#cx,#cm')].map(i => [i.id, i.value]), lg = $('#chat')?.scrollTop;
-  last = h; root.innerHTML = h;
+  last = h; chatShown = ''; root.innerHTML = h; freshness();
   open.forEach(i => document.getElementById(i)?.setAttribute('open', '')); vals.forEach(([i, v]) => { const e = document.getElementById(i); if (e) e.value = v; });
   if (lg && $('#chat')) $('#chat').scrollTop = lg;
 }
@@ -225,7 +252,8 @@ document.addEventListener('click', async e => {
   try { ac ||= new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); } catch {}
   const b = e.target.closest('button'); if (!b) return;
   const d = b.dataset;
-  if ('zoom' in d) b.classList.toggle('full');
+  if ('refresh' in d) refreshNow(b);
+  else if ('zoom' in d) b.classList.toggle('full');
   else if (d.cmd) { b.disabled = true; const m = d.m && byId(d.m); await send(d.cmd, m ? { mission: d.m, ...(d.rate ? { note: m.ratings[d.rate][1] } : {}), ...(d.cmd === 'retry' && m.retry ? { text: m.retry } : {}) } : {}, d.cmd === 'grant' ? 'Part approved' : d.cmd === 'retry' ? 'Asked for another photo' : 'Sent'); b.disabled = false; }
   else if (d.show) { pickGame(d.show); scrollTo(0, 0); }
   else if (d.protect) { const g = games.find(x => x.code === d.protect); try { await api('protect', { code: d.protect, on: !g.protected }); toast(g.protected ? 'Protection removed' : 'Protected'); } catch { toast('No signal. Try again in a moment.'); } refresh(); }

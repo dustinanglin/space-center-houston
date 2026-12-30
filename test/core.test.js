@@ -42,6 +42,15 @@ test('mission control can send a rating with its approval', () => {
   assert.equal(applyCommand(s, { id: 1, type: 'grant', payload: { mission: 'secret', note: '10 out of 10' } }), 'part');
   assert.equal(s.log.at(-1).text, '10 out of 10'); assert.equal(s.log.at(-1).from, 'MISSION CONTROL');
 });
+test('mission control sees a photo that arrived even if the phone never said so', async () => {
+  const env = { DB: fakeD1(), HOST_KEY: 'k' }, s = fresh();
+  const call = (path, body, key) => handleApi(new Request('http://x/?for=ABCDEF', { method: body ? 'POST' : 'GET', headers: key ? { 'x-host-key': key } : {}, body: body && JSON.stringify(body) }), env, path);
+  crewSays(s, 'Proof', { photo: CID });
+  await call('sync', { code: s.code, base: -1, state: s, after: 0 });
+  const sent = async () => (await (await call('host/games', null, 'k')).json()).games[0].log.at(-1).sent;
+  assert.equal(await sent(), false);
+  await call('photo', { code: s.code, cid: CID, data: JPEG }); assert.equal(await sent(), true);
+});
 test('mars time: any real clock time counts, and is kept for Mission Control', () => {
   for (const [a, b] of [['14:05', '14:05'], ['2:05 PM', '14:05'], ['12:10 am', '00:10'], ['1405', '14:05'], ['905', '09:05'], ['14.05.33', '14:05:33'], ['24:39:35', '24:39:35'], ['MTC 7:08', '07:08']]) assert.equal(readTime(a), b);
   for (const a of ['', 'mars', '7', '14:75', '30:10', '15:00 pm']) assert.equal(readTime(a), null);

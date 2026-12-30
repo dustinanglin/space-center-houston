@@ -37,3 +37,21 @@ export async function shrink(file) {
     return out;
   } finally { URL.revokeObjectURL(url); }
 }
+
+// ---------- showing photos ----------
+const shown = new Map(), loading = new Set();
+/** The picture's address once it is on this device, or '' while it loads. A failed download is tried again, then `ready` redraws the page. */
+export function photoUrl(code, id, ready) {
+  const key = `${code}/${id}`;
+  if (!shown.has(key) && !loading.has(key)) { loading.add(key); load(key, ready); }
+  return shown.get(key) || '';
+}
+async function load(key, ready) {
+  for (let n = 0; n < 12 && !shown.has(key); n++) {
+    if (n) await new Promise(r => setTimeout(r, Math.min(15000, 1000 * 2 ** n)));
+    const c = new AbortController(), t = setTimeout(() => c.abort(), 45000);
+    try { const r = await fetch('api/photo/' + key, { signal: c.signal }); if (r.ok) shown.set(key, URL.createObjectURL(await r.blob())); } catch {}
+    clearTimeout(t);
+  }
+  loading.delete(key); if (shown.has(key)) ready();
+}

@@ -174,7 +174,9 @@ async function handleApi(request, env, path, later = p => p) {
       const pend = await db.prepare('SELECT code, MAX(id) AS last FROM commands GROUP BY code').all();
       const last = Object.fromEntries(pend.results.map(r => [r.code, r.last]));
       const full = results.some(r => JSON.parse(r.state).code === only) ? only : results[0] && JSON.parse(results[0].state).code;
-      return json({ now, games: results.map(r => { const s = JSON.parse(r.state); return { ...s, ...(only !== null && s.code !== full ? { log: [] } : {}), created: r.created, updated: r.updated, protected: safe.has(s.code), queued: (last[s.code] || 0) > (s.lastCmd || 0) }; }) });
+      // A phone may go to sleep after a photo arrives but before it reports that, so look at the photos themselves.
+      const arrived = new Set((await db.prepare('SELECT cid FROM photos WHERE code = ?').bind(full || '').all()).results.map(r => r.cid));
+      return json({ now, games: results.map(r => { const s = JSON.parse(r.state); for (const l of s.log || []) if (l.photo && !l.sent && arrived.has(l.photo)) l.sent = true; return { ...s, ...(only !== null && s.code !== full ? { log: [] } : {}), created: r.created, updated: r.updated, protected: safe.has(s.code), queued: (last[s.code] || 0) > (s.lastCmd || 0) }; }) });
     }
     if (path === 'host/push-key' && method === 'GET') return json({ key: await pushKey(db) });
     if (path === 'host/push-on' && method === 'POST') {

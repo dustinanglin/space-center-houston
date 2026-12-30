@@ -1,7 +1,7 @@
 import { MISSIONS, CORE, ZONES, byId } from './missions.js';
 import { newState, newCode, applyCommand, radioCode, tryAnswer, coreDone, canLaunch, slots, endAlarm, say, crewSays, askHint, latestPhoto, upgrade, pack, merge } from './core.js';
 import { planetScene, spaceScene, icon } from './art.js';
-import { queue, newCid, shrink } from './photos.js';
+import { queue, newCid, shrink, photoUrl } from './photos.js';
 import { sfx, wake, toggleSound, soundOn, startSiren, stopSiren, startBuzz } from './audio.js';
 
 const $ = s => document.querySelector(s), app = $('#app');
@@ -101,7 +101,7 @@ function photoButton(ref, label, quiet) {
   return `<label class="btn ${quiet ? 'ghost' : 'big'} pick ${ui.busyPhoto ? 'off' : ''}">${ui.busyPhoto ? 'Preparing photo' : label}<input type="file" accept="image/*" data-photo="${ref}" ${ui.busyPhoto ? 'disabled' : ''}></label>`;
 }
 const backup = (body, attrs = '') => `<a class="link" href="${esc(sms(body))}" ${attrs}>No signal? Send a text instead</a>`;
-const picture = l => `<img class="pic" alt="Photo from the crew" src="${pics.get(l.photo) || `api/photo/${S.code}/${l.photo}`}">`;
+const picture = l => { const u = pics.get(l.photo) || photoUrl(S.code, l.photo, () => render(true)); return u ? `<img class="pic" alt="Photo from the crew" src="${u}">` : '<p class="small">Loading the photo</p>'; };
 function chatLog() {
   if (!S.log.length) return '<p class="sys">No messages yet. Static. More static.</p>';
   return S.log.slice().reverse().map(l => {
