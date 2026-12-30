@@ -12,6 +12,9 @@ async function sameKey(a, b) {
   return x.reduce((d, v, i) => d | (v ^ y[i]), 0) === 0;
 }
 
+// 'protected' games refuse restart and delete. 'deleted' games may not come back.
+const flagOf = async (db, code) => (await db.prepare('SELECT flag FROM game_flags WHERE code = ?').bind(code).first())?.flag;
+
 /** `later` keeps work going after the reply is sent. */
 export async function handleApi(request, env, path, later = p => p) {
   const db = env.DB, now = Date.now(), method = request.method;
@@ -26,6 +29,8 @@ export async function handleApi(request, env, path, later = p => p) {
   if (path === 'sync' && method === 'POST') {
     const s = body.state;
     if (!s || !CODE.test(s.code) || s.v !== 1) return json({ error: 'bad state' }, 400);
+    // A phone still holding a deleted game is told so, or it would quietly bring the game back.
+    if ((await flagOf(db, s.code)) === 'deleted') return json({ error: 'deleted' }, 410);
     const old = await db.prepare('SELECT state FROM games WHERE code = ?').bind(s.code).first();
     await db.prepare('INSERT INTO games (code, state, created, updated) VALUES (?1, ?2, ?3, ?3) ON CONFLICT(code) DO UPDATE SET state = ?2, updated = ?3').bind(s.code, JSON.stringify(s), now).run();
     const item = news(old && JSON.parse(old.state), s);
@@ -64,10 +69,14 @@ export async function handleApi(request, env, path, later = p => p) {
     if (!env.HOST_KEY) return json({ error: 'HOST_KEY is not set' }, 503);
     if (!await sameKey(request.headers.get('x-host-key') || '', env.HOST_KEY)) return json({ error: 'wrong key' }, 401);
     if (path === 'host/games' && method === 'GET') {
-      const { results } = await db.prepare('SELECT state, updated FROM games ORDER BY updated DESC LIMIT 12').all();
+      // With ?for=CODE only that game comes with its messages, which keeps a long list light.
+      const only = new URL(request.url).searchParams.get('for');
+      const { results } = await db.prepare(`SELECT state, created, updated FROM games ORDER BY updated DESC LIMIT ${only === null ? 12 : 60}`).all();
+      const flags = await db.prepare("SELECT code FROM game_flags WHERE flag = 'protected'").all(), safe = new Set(flags.results.map(r => r.code));
       const pend = await db.prepare('SELECT code, MAX(id) AS last FROM commands GROUP BY code').all();
       const last = Object.fromEntries(pend.results.map(r => [r.code, r.last]));
-      return json({ now, games: results.map(r => { const s = JSON.parse(r.state); return { ...s, updated: r.updated, queued: (last[s.code] || 0) > (s.lastCmd || 0) }; }) });
+      const full = results.some(r => JSON.parse(r.state).code === only) ? only : results[0] && JSON.parse(results[0].state).code;
+      return json({ now, games: results.map(r => { const s = JSON.parse(r.state); return { ...s, ...(only !== null && s.code !== full ? { log: [] } : {}), created: r.created, updated: r.updated, protected: safe.has(s.code), queued: (last[s.code] || 0) > (s.lastCmd || 0) }; }) });
     }
     if (path === 'host/push-key' && method === 'GET') return json({ key: await pushKey(db) });
     if (path === 'host/push-on' && method === 'POST') {
@@ -82,15 +91,23 @@ export async function handleApi(request, env, path, later = p => p) {
     if (path === 'host/push-test' && method === 'POST') return json({ sent: await sendPush(db, new URL(request.url).origin + '/jsc/', { title: 'Mission Control test', body: 'Alerts are working. The crew can reach you.' }) });
     if (path === 'host/command' && method === 'POST') {
       if (!CODE.test(body.code) || !TYPES.has(body.type)) return json({ error: 'bad command' }, 400);
+      if (body.type === 'reset' && (await flagOf(db, body.code)) === 'protected') return json({ error: 'protected' }, 423);
       const payload = JSON.stringify(body.payload || {});
       if (payload.length > 2000) return json({ error: 'message too long' }, 400);
       const r = await db.prepare('INSERT INTO commands (code, type, payload, at) VALUES (?, ?, ?, ?)').bind(body.code, body.type, payload, now).run();
       if (body.type === 'reset') await db.prepare('DELETE FROM photos WHERE code = ?').bind(body.code).run();
       return json({ ok: true, id: r.meta.last_row_id });
     }
+    if (path === 'host/protect' && method === 'POST') {
+      if (!CODE.test(body.code) || !await db.prepare('SELECT 1 AS x FROM games WHERE code = ?').bind(body.code).first()) return json({ error: 'not found' }, 404);
+      if (body.on) await db.prepare("INSERT OR REPLACE INTO game_flags (code, flag, at) VALUES (?, 'protected', ?)").bind(body.code, now).run();
+      else await db.prepare("DELETE FROM game_flags WHERE code = ? AND flag = 'protected'").bind(body.code).run();
+      return json({ ok: true });
+    }
     if (path === 'host/delete' && method === 'POST') {
       if (!CODE.test(body.code)) return json({ error: 'bad code' }, 400);
-      await db.batch([db.prepare('DELETE FROM games WHERE code = ?').bind(body.code), db.prepare('DELETE FROM commands WHERE code = ?').bind(body.code), db.prepare('DELETE FROM photos WHERE code = ?').bind(body.code)]);
+      if ((await flagOf(db, body.code)) === 'protected') return json({ error: 'protected' }, 423);
+      await db.batch([db.prepare("INSERT OR REPLACE INTO game_flags (code, flag, at) VALUES (?, 'deleted', ?)").bind(body.code, now), db.prepare('DELETE FROM games WHERE code = ?').bind(body.code), db.prepare('DELETE FROM commands WHERE code = ?').bind(body.code), db.prepare('DELETE FROM photos WHERE code = ?').bind(body.code)]);
       return json({ ok: true });
     }
   }

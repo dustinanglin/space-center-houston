@@ -89,3 +89,24 @@ test('api: photos need the crew code and id, and go when the game restarts', asy
   await call('host/command', { code: 'ABCDEF', type: 'reset' }, 'k');
   assert.equal((await call(`photo/ABCDEF/${CID}`)).status, 404);
 });
+
+test('api: protect, delete and no return from deletion', async () => {
+  const env = { DB: fakeD1(), HOST_KEY: 'k' };
+  const call = (path, body, key) => handleApi(new Request('http://x/' + path, { method: body ? 'POST' : 'GET', headers: key ? { 'x-host-key': key } : {}, body: body && JSON.stringify(body) }), env, path.split('?')[0]);
+  const a = fresh(), b = Object.assign(fresh(), { code: 'BBBBBB' }); crewSays(a, 'hi'); crewSays(b, 'yo');
+  for (const s of [a, b]) await call('sync', { state: s, after: 0 });
+  const list = async q => Object.fromEntries((await (await call('host/games' + q, null, 'k')).json()).games.map(g => [g.code, g]));
+  assert.equal((await list('')).ABCDEF.log.length, 1, 'older pages still get everything');
+  let l = await list('?for=BBBBBB'); assert.equal(l.ABCDEF.log.length, 0); assert.equal(l.BBBBBB.log.length, 1);
+  assert.equal((await call('host/protect', { code: 'ABCDEF', on: true })).status, 401);
+  assert.equal((await call('host/protect', { code: 'ABCDEF', on: true }, 'k')).status, 200);
+  assert.equal((await list('?for=')).ABCDEF.protected, true);
+  assert.equal((await call('host/delete', { code: 'ABCDEF' }, 'k')).status, 423);
+  assert.equal((await call('host/command', { code: 'ABCDEF', type: 'reset' }, 'k')).status, 423);
+  assert.equal((await call('host/command', { code: 'ABCDEF', type: 'msg', payload: { text: 'x' } }, 'k')).status, 200);
+  assert.equal((await call('host/delete', { code: 'BBBBBB' }, 'k')).status, 200);
+  assert.equal((await call('sync', { state: b, after: 0 })).status, 410);
+  assert.deepEqual(Object.keys(await list('?for=')), ['ABCDEF']);
+  await call('host/protect', { code: 'ABCDEF', on: false }, 'k');
+  assert.equal((await call('host/delete', { code: 'ABCDEF' }, 'k')).status, 200);
+});
