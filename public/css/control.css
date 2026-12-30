@@ -30,3 +30,5 @@ textarea,select{width:100%;padding:10px 12px;border:2px solid var(--brass);borde
 .sure{margin-top:8px;padding:12px 14px;border-radius:10px;background:#fff;color:var(--ink);box-shadow:0 0 0 3px var(--rust)}.sure p{margin:0 0 6px}
 
 .need.sent{background:var(--cream)}
+.kind{margin:20px 0 10px;font:600 22px/1.2 Barlow,sans-serif;color:var(--cream)}
+.need .tag{display:inline-block;margin:0 0 6px;padding:1px 10px;border-radius:6px;background:var(--ink);color:#fff;font-weight:600}.need .tag.opt{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 2px var(--ink)}
