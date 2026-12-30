@@ -7,6 +7,16 @@ const store = { get: k => localStorage.getItem('jsc713.host.' + k) || '', set: (
 const inLink = new URLSearchParams(location.hash.slice(1)).get('key');
 if (inLink) { store.set('key', inLink); history.replaceState(null, '', location.pathname); }
 
+// An alert opens this page with #game=CODE&photo=ID.
+let goal = null;
+function follow(hash) {
+  const q = new URLSearchParams(hash.replace(/^.*#/, '')), code = q.get('game');
+  if (!/^[A-Z2-9]{6}$/.test(code || '')) return false;
+  store.set('game', code); goal = { photo: q.get('photo'), until: Date.now() + 15000 };
+  history.replaceState(null, '', location.pathname); return true;
+}
+follow(location.hash);
+
 let games = [], now = 0, sel = store.get('game'), problem = '', seenCrew = null, ac, sending = [], alerts = 'checking';
 const game = () => games.find(g => g.code === sel) || games[0];
 const ago = t => { const s = Math.max(0, Math.round((now - t) / 1000)); return s < 60 ? `${s} seconds ago` : s < 3600 ? `${Math.round(s / 60)} min ago` : `${Math.round(s / 3600)} h ago`; };
@@ -75,12 +85,27 @@ let timer;
 async function refresh() {
   clearTimeout(timer);
   if (store.get('key')) {
-    try { const r = await api('games'); games = r.games.map(upgrade); now = r.now; problem = ''; ping(); }
+    try { const r = await api('games'); games = r.games.map(upgrade); now = r.now; problem = '';
+      // Stay on one crew. Without this the page would jump to whichever phone spoke last.
+      if (games.length && !games.some(g => g.code === sel)) { sel = games[0].code; store.set('game', sel); seenCrew = null; }
+      ping(); }
     catch (e) { problem = navigator.onLine === false || e instanceof TypeError ? 'No signal. Codes below still work by text.' : e.message; if (/passcode/.test(problem)) store.set('key', ''); }
   }
-  draw();
+  draw(); showGoal();
   timer = setTimeout(refresh, document.hidden ? 20000 : 4000);
 }
+/** Brings the photo from an alert into view once it is on the page. */
+function showGoal() {
+  if (!goal) return;
+  if (Date.now() > goal.until) { goal = null; return; }
+  if (game()?.code !== store.get('game')) return;
+  const img = goal.photo && $(`img[src$="/${CSS.escape(goal.photo)}"]`);
+  if (goal.photo && !img) return;
+  goal = null; (img || $('#chat'))?.scrollIntoView({ block: 'center' });
+}
+function goTo(url) { if (follow(url)) { sel = store.get('game'); seenCrew = null; document.activeElement?.blur(); refresh(); } }
+addEventListener('hashchange', () => goTo(location.hash));
+navigator.serviceWorker?.addEventListener('message', e => { if (e.data?.open) goTo(e.data.open); });
 function ping() {
   const g = game(); if (!g) return;
   const crew = g.log.filter(l => l.from === 'CREW').length ? g.log.filter(l => l.from === 'CREW').pop().t : 0;

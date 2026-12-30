@@ -23,15 +23,36 @@ export async function handleApi(request, env, path, later = p => p) {
     if (!body || typeof body !== 'object') return json({ error: 'bad json' }, 400);
   }
 
+  // Several devices can share one crew code, so every saved state has a version number (sv). A device may only replace
+  // the version it last saw. Otherwise it gets the newer one back, adds its own news to it and tries again.
   if (path === 'sync' && method === 'POST') {
-    const s = body.state;
-    if (!s || !CODE.test(s.code) || s.v !== 1) return json({ error: 'bad state' }, 400);
-    const old = await db.prepare('SELECT state FROM games WHERE code = ?').bind(s.code).first();
-    await db.prepare('INSERT INTO games (code, state, created, updated) VALUES (?1, ?2, ?3, ?3) ON CONFLICT(code) DO UPDATE SET state = ?2, updated = ?3').bind(s.code, JSON.stringify(s), now).run();
-    const item = news(old && JSON.parse(old.state), s);
+    const s = body.state, code = body.code || s?.code;
+    if (!CODE.test(code) || (s && (s.code !== code || s.v !== 1))) return json({ error: 'bad state' }, 400);
+    const read = () => db.prepare('SELECT state FROM games WHERE code = ?').bind(code).first();
+    const row = await read(), old = row && JSON.parse(row.state), at = old?.sv || 0;
+    const stale = state => json({ state, commands: [] });
+    let sv = at;
+    if (body.base === undefined) {
+      // A page opened before versions existed. It may carry on alone, but not overwrite a newer page.
+      if (!s) return json({ error: 'bad state' }, 400);
+      if (at) return json({ error: 'reload the page' }, 409);
+      await db.prepare('INSERT INTO games (code, state, created, updated) VALUES (?1, ?2, ?3, ?3) ON CONFLICT(code) DO UPDATE SET state = ?2, updated = ?3').bind(code, JSON.stringify(s), now).run();
+    } else if (!old) {
+      if (!s) return json({ error: 'not found' }, 404);
+      sv = 1;
+      const r = await db.prepare('INSERT OR IGNORE INTO games (code, state, created, updated) VALUES (?, ?, ?, ?)').bind(code, JSON.stringify({ ...s, sv }), now, now).run();
+      if (!r.meta.changes) return stale(JSON.parse((await read()).state));
+    } else if (body.base !== at) {
+      return stale(old);
+    } else if (s) {
+      sv = at + 1;
+      const r = await db.prepare("UPDATE games SET state = ?, updated = ? WHERE code = ? AND COALESCE(json_extract(state, '$.sv'), 0) = ?").bind(JSON.stringify({ ...s, sv }), now, code, at).run();
+      if (!r.meta.changes) { const n = await read(); return n ? stale(JSON.parse(n.state)) : json({ error: 'not found' }, 404); }
+    } else await db.prepare('UPDATE games SET updated = ? WHERE code = ?').bind(now, code).run();
+    const item = s && news(old, s);
     if (item) later(sendPush(db, new URL(request.url).origin + '/jsc/', item).catch(e => console.error(e)));
-    const { results } = await db.prepare('SELECT id, type, payload FROM commands WHERE code = ? AND id > ? ORDER BY id LIMIT 100').bind(s.code, Number(body.after) || 0).all();
-    return json({ commands: results.map(r => ({ id: r.id, type: r.type, payload: JSON.parse(r.payload) })) });
+    const { results } = await db.prepare('SELECT id, type, payload FROM commands WHERE code = ? AND id > ? ORDER BY id LIMIT 100').bind(code, Number(body.after) || 0).all();
+    return json({ sv, commands: results.map(r => ({ id: r.id, type: r.type, payload: JSON.parse(r.payload) })) });
   }
 
   const re = path.match(/^restore\/([^/]+)$/);

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MISSIONS, CORE, ALARMS, ZONES, checkAnswer } from '../public/js/missions.js';
-import { newState, applyCommand, radioCode, tryAnswer, canLaunch, coreDone, LAUNCH_CODE, crewSays, askHint, latestPhoto, upgrade } from '../public/js/core.js';
+import { newState, applyCommand, radioCode, tryAnswer, canLaunch, coreDone, LAUNCH_CODE, crewSays, askHint, latestPhoto, upgrade, pack, merge, endAlarm } from '../public/js/core.js';
 import { handleApi } from '../src/api.js';
 import { fakeD1 } from './dev-server.js';
 
@@ -43,7 +43,7 @@ test('api: sync, host orders, passcode', async () => {
   const env = { DB: fakeD1(), HOST_KEY: 'k' };
   const call = (path, body, key) => handleApi(new Request('http://x/', { method: body ? 'POST' : 'GET', headers: key ? { 'x-host-key': key } : {}, body: body && JSON.stringify(body) }), env, path);
   const s = fresh();
-  assert.deepEqual(await (await call('sync', { state: s, after: 0 })).json(), { commands: [] });
+  assert.deepEqual((await (await call('sync', { state: s, after: 0 })).json()).commands, []);
   assert.equal((await call('host/games')).status, 401);
   assert.equal((await call('host/games', null, 'wrong')).status, 401);
   assert.equal((await call('host/command', { code: s.code, type: 'grant', payload: { mission: 'legs' } }, 'k')).status, 200);
@@ -88,4 +88,51 @@ test('api: photos need the crew code and id, and go when the game restarts', asy
   assert.equal((await call(`photo/ABCDEG/${CID}`)).status, 404);
   await call('host/command', { code: 'ABCDEF', type: 'reset' }, 'k');
   assert.equal((await call(`photo/ABCDEF/${CID}`)).status, 404);
+});
+
+// Plays one device: the same steps as sync() in game.js.
+function device(call, s) {
+  const d = { s: structuredClone(s), snap: null, async sync() {
+    for (let i = 0; i < 6; i++) {
+      const text = pack(d.s), r = await call('sync', { code: d.s.code, base: d.snap ? d.snap.sv : -1, after: d.s.lastCmd, ...(d.snap?.text !== text ? { state: JSON.parse(text) } : {}) });
+      const o = await r.json(); assert.equal(r.status, 200);
+      if (o.state) { d.s = merge(d.s, o.state, d.snap && JSON.parse(d.snap.text)); d.snap = { sv: o.state.sv || 0, text: pack(upgrade(o.state)) }; continue; }
+      d.snap = { sv: o.sv, text }; for (const c of o.commands) applyCommand(d.s, c);
+      if (pack(d.s) === d.snap.text) return;
+    }
+    assert.fail('never settled');
+  } };
+  return d;
+}
+test('two devices with one crew code never lose each other\'s photos or progress', async () => {
+  const env = { DB: fakeD1(), HOST_KEY: 'k' };
+  const call = (path, body, key) => handleApi(new Request('http://x/' + path, { method: 'POST', headers: key ? { 'x-host-key': key } : {}, body: JSON.stringify(body) }), env, path);
+  const host = (type, payload) => call('host/command', { code: 'ABCDEF', type, payload }, 'k');
+  const s = Object.assign(fresh(), { startedAt: 5 }), a = device(call, s), b = device(call, s);
+  await a.sync(); await b.sync();
+  crewSays(a.s, 'Photo', { photo: CID, ref: 'legs' }, 100); await a.sync(); a.s.log[0].sent = true; await a.sync();
+  crewSays(b.s, 'From the browser', {}, 101); tryAnswer(b.s, 'power', 'six', 102); await b.sync();
+  await a.sync();
+  for (const d of [a, b]) { assert.equal(latestPhoto(d.s, 'legs').sent, true); assert.ok(d.s.waiting.legs); assert.ok(d.s.parts.power); assert.ok(d.s.log.some(l => l.text === 'From the browser')); }
+  assert.deepEqual(a.s.unseen, ['power']);
+  // both change something, and both receive the same order, before either saves
+  await host('grant', { mission: 'legs' }); crewSays(a.s, 'one', {}, 200); crewSays(b.s, 'two', {}, 201);
+  await Promise.all([a.sync(), b.sync()]); await a.sync(); await b.sync(); await a.sync();
+  assert.equal(pack(a.s), pack(b.s)); assert.ok(a.s.parts.legs); assert.deepEqual(a.s.waiting, {});
+  assert.equal(a.s.log.filter(l => l.text === 'Landing Legs recovered.').length, 1); assert.ok(a.s.log.some(l => l.text === 'one') && a.s.log.some(l => l.text === 'two'));
+  // an order to take a part back is not undone by the other device
+  await host('revoke', { mission: 'legs' }); await a.sync(); crewSays(b.s, 'late', {}, 300); await b.sync(); await a.sync(); assert.ok(!a.s.parts.legs && !b.s.parts.legs);
+  // alarm beaten on one device ends on both
+  await host('alarm', { alarm: 'valves' }); await a.sync(); await b.sync(); assert.ok(a.s.alarm && b.s.alarm);
+  endAlarm(a.s, true); await a.sync(); await b.sync(); assert.equal(b.s.alarm, null); assert.equal(b.s.alarmsBeaten, 1);
+  // restart wins over leftovers
+  await host('reset'); await a.sync(); crewSays(b.s, 'ghost', {}, 400); await b.sync(); assert.equal(b.s.phase, 'intro'); assert.deepEqual(b.s.log, []);
+  // a page from before this fix can't overwrite
+  assert.equal((await call('sync', { state: s, after: 0 })).status, 409);
+});
+test('a phone updating mid-game keeps what only it knew', async () => {
+  const env = { DB: fakeD1(), HOST_KEY: 'k' }, call = (path, body) => handleApi(new Request('http://x/' + path, { method: 'POST', body: JSON.stringify(body) }), env, path);
+  const s = Object.assign(fresh(), { startedAt: 5 }); tryAnswer(s, 'power', '6', 50); assert.equal((await call('sync', { state: s, after: 0 })).status, 200);
+  tryAnswer(s, 'engine', '9', 60); crewSays(s, 'hi', {}, 61); const d = device(call, upgrade(s)); await d.sync();
+  const saved = JSON.parse((await env.DB.prepare('SELECT state FROM games').first()).state); assert.ok(saved.parts.power && saved.parts.engine); assert.equal(saved.log.filter(l => l.text === 'hi').length, 1); assert.equal(saved.sv, 1);
 });

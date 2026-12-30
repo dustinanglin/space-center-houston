@@ -1,5 +1,5 @@
 import { MISSIONS, CORE, ZONES, byId } from './missions.js';
-import { newState, newCode, applyCommand, radioCode, tryAnswer, coreDone, canLaunch, slots, endAlarm, say, crewSays, askHint, latestPhoto, upgrade } from './core.js';
+import { newState, newCode, applyCommand, radioCode, tryAnswer, coreDone, canLaunch, slots, endAlarm, say, crewSays, askHint, latestPhoto, upgrade, pack, merge } from './core.js';
 import { planetScene, spaceScene, icon } from './art.js';
 import { queue, newCid, shrink } from './photos.js';
 import { sfx, wake, toggleSound, soundOn, startSiren, stopSiren } from './audio.js';
@@ -12,6 +12,11 @@ const KEY = 'jsc713.game';
 let S;
 try { S = JSON.parse(localStorage.getItem(KEY)); } catch {}
 if (!S || S.v !== 1) S = newState(newCode()); else S = upgrade(S);
+// The last version this phone and the server agreed on. Anything different from it still has to be sent.
+let snap = null;
+try { snap = JSON.parse(localStorage.getItem('jsc713.snap')); } catch {}
+if (snap?.code !== S.code) snap = null;
+function agree(sv, text) { snap = { code: S.code, sv, text }; S.sv = sv; try { localStorage.setItem('jsc713.snap', JSON.stringify(snap)); } catch {} }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
 // Mission Control's phone number arrives in the link (#mc=...). It stays on this phone.
 const mc = new URLSearchParams(location.hash.slice(1)).get('mc');
@@ -249,7 +254,7 @@ const acts = {
   'alarm-min'() { ui.min = true; stopSiren(); render(); },
   'alarm-max'() { ui.min = false; render(); },
   'alarm-sent'() { S.alarm.sent = true; stopSiren(); setTimeout(() => { commit(); sync(); }, 50); },
-  backup() { say(S, `${S.alarm.title}: backup systems are holding. That was close!`, 'SHIP COMPUTER'); S.alarm = null; stopSiren(); commit(); sync(); },
+  backup() { S.endedAlarm = S.alarm.startedAt; say(S, `${S.alarm.title}: backup systems are holding. That was close!`, 'SHIP COMPUTER'); S.alarm = null; stopSiren(); commit(); sync(); },
   launch() { ui.launch = { stage: 'arm' }; render(); },
   'launch-back'() { ui.launch = null; render(); },
   replay() { countdown(); },
@@ -305,22 +310,38 @@ document.addEventListener('submit', async e => {
       if (r.status === 404) throw new Error('No game has that crew code.');
       if (!r.ok) throw new Error('No signal. Try again in a moment.');
       const got = await r.json();
-      S = upgrade(got); ui.flash = ''; ui.launch = S.phase === 'launched' ? { stage: 'done' } : null; commit();
+      S = upgrade(got); S.unseen = []; agree(S.sv || 0, pack(S)); ui.flash = ''; ui.launch = S.phase === 'launched' ? { stage: 'done' } : null; commit();
     } catch (err) { ui.flash = err.message || 'No signal. Try again in a moment.'; render(); }
   }
 });
 
 // ---------- link to Mission Control (the game carries on without it) ----------
 let busy = false, again = false;
+
+/** Another device with this crew code saved something newer. Take it, and keep what was done here since. */
+function adopt(theirs) {
+  const before = S.phase, alarm = S.alarm, had = new Set(S.log.map(l => l.t + l.text));
+  S = merge(S, theirs, snap && JSON.parse(snap.text));
+  agree(theirs.sv || 0, pack(upgrade(theirs)));
+  if (S.phase !== before) Object.assign(ui, { tab: 'ship', mission: null, step: 0, party: null, drafts: {}, launch: S.phase === 'launched' ? { stage: 'done' } : null });
+  if (S.alarm && S.alarm.startedAt !== alarm?.startedAt) feedback('alarm'); else if (!S.alarm && alarm) stopSiren();
+  const l = S.log[S.log.length - 1];
+  if (l && !had.has(l.t + l.text) && l.from === 'MISSION CONTROL' && ui.tab !== 'radio' && S.phase === 'play') notify(l.text, 'Mission Control:');
+  commit(true);
+}
 async function sync() {
   if (S.phase === 'intro' && !S.ship) return;
   if (busy) { again = true; return; }
   busy = true;
   try {
-    const code = S.code;
-    const began = Date.now(), r = await fetchFor(12000, 'api/sync', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ state: S, after: S.lastCmd }) });
+    const code = S.code, text = pack(S), fresh = snap?.text !== text;
+    const began = Date.now(), r = await fetchFor(12000, 'api/sync', { method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ code, base: snap ? snap.sv : -1, after: S.lastCmd, ...(fresh ? { state: JSON.parse(text) } : {}) }) });
+    if (r.status === 404 && snap) { snap = null; again = true; throw 1; } // the server lost this game, so send all of it
     if (!r.ok) throw 0;
-    const { commands } = await r.json();
+    const { commands, sv, state } = await r.json();
+    if (code !== S.code) { busy = false; return; }
+    if (state) { adopt(state); again = true; } else agree(sv, text);
     synced = began;
     if (code === S.code && commands.length) {
       const seen = S.log.at?.(-1);
@@ -358,7 +379,17 @@ async function upload() {
   uploading = false;
 }
 setInterval(() => { if (!document.hidden) sync(); }, 5000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { sync(); tick(); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { fromOtherTab(); sync(); tick(); } });
+/** Two tabs of one browser share the saved copy, so a tab that wakes up starts from it. */
+function fromOtherTab() {
+  try {
+    const t = JSON.parse(localStorage.getItem(KEY)), n = JSON.parse(localStorage.getItem('jsc713.snap'));
+    if (!t || t.v !== 1 || pack(t) === pack(S)) return;
+    S = upgrade(t); S.unseen = []; snap = n?.code === S.code ? n : null;
+    ui.launch = S.phase === 'launched' ? { stage: 'done' } : null; render(true);
+  } catch {}
+}
+addEventListener('storage', e => { if (e.key === KEY) setTimeout(fromOtherTab, 50); });
 
 if (S.phase === 'launched') ui.launch = { stage: 'done' };
 showNext(); render(); sync();
