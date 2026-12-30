@@ -1,5 +1,5 @@
 import { MISSIONS, CORE, ALARMS, ZONES, byId } from './missions.js';
-import { LAUNCH_CODE, ALLCLEAR_CODE } from './core.js';
+import { LAUNCH_CODE, ALLCLEAR_CODE, latestPhoto, upgrade } from './core.js';
 
 const $ = s => document.querySelector(s), root = $('#ctl');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -7,7 +7,7 @@ const store = { get: k => localStorage.getItem('jsc713.host.' + k) || '', set: (
 const inLink = new URLSearchParams(location.hash.slice(1)).get('key');
 if (inLink) { store.set('key', inLink); history.replaceState(null, '', location.pathname); }
 
-let games = [], now = 0, sel = store.get('game'), problem = '', seenWait = null, ac;
+let games = [], now = 0, sel = store.get('game'), problem = '', seenCrew = null, ac, sending = [];
 const game = () => games.find(g => g.code === sel) || games[0];
 const ago = t => { const s = Math.max(0, Math.round((now - t) / 1000)); return s < 60 ? `${s} seconds ago` : s < 3600 ? `${Math.round(s / 60)} min ago` : `${Math.round(s / 3600)} h ago`; };
 function toast(t) { const e = $('#toast'); e.textContent = t; e.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove('on'), 2800); }
@@ -20,15 +20,18 @@ async function api(path, body) {
 }
 async function send(type, payload = {}, note = 'Sent') {
   const g = game(); if (!g) return toast('No crew is connected yet.');
-  try { await api('command', { code: g.code, type, payload }); toast(note); refresh(); }
-  catch { toast('Not sent: no signal. Text the crew the code instead.'); }
+  try {
+    const { id } = await api('command', { code: g.code, type, payload });
+    if (payload.text && (type === 'msg' || type === 'retry')) sending.push({ id, code: g.code, text: payload.text });
+    toast(note); refresh(); return true;
+  } catch { toast('Not sent: no signal. Text the crew instead.'); return false; }
 }
 
 let timer;
 async function refresh() {
   clearTimeout(timer);
   if (store.get('key')) {
-    try { const r = await api('games'); games = r.games; now = r.now; problem = ''; ping(); }
+    try { const r = await api('games'); games = r.games.map(upgrade); now = r.now; problem = ''; ping(); }
     catch (e) { problem = navigator.onLine === false || e instanceof TypeError ? 'No signal. Codes below still work by text.' : e.message; if (/passcode/.test(problem)) store.set('key', ''); }
   }
   draw();
@@ -36,12 +39,26 @@ async function refresh() {
 }
 function ping() {
   const g = game(); if (!g) return;
-  const w = [...Object.keys(g.waiting), g.alarm?.sent ? 'alarm' : ''].filter(Boolean);
-  if (seenWait && w.some(x => !seenWait.includes(x))) {
+  const crew = g.log.filter(l => l.from === 'CREW').length ? g.log.filter(l => l.from === 'CREW').pop().t : 0;
+  if (seenCrew !== null && crew > seenCrew) {
     navigator.vibrate?.([200, 100, 200]);
-    try { const o = ac.createOscillator(), v = ac.createGain(); v.gain.value = 0.1; o.frequency.value = 880; o.connect(v).connect(ac.destination); o.start(); o.stop(ac.currentTime + 0.25); } catch {}
+    try { for (const [f, t] of [[660, 0], [880, 0.18]]) { const o = ac.createOscillator(), v = ac.createGain(); v.gain.value = 0.15; o.frequency.value = f; o.connect(v).connect(ac.destination); o.start(ac.currentTime + t); o.stop(ac.currentTime + t + 0.16); } } catch {}
   }
-  seenWait = w; document.title = w.length ? `(${w.length}) Mission Control` : 'Mission Control';
+  seenCrew = crew;
+  const n = Object.keys(g.waiting).length + Object.keys(g.hints).length + (g.alarm?.sent ? 1 : 0);
+  document.title = n ? `(${n}) Mission Control` : 'Mission Control';
+}
+
+const picture = (g, l) => !l ? '<p>Look in your text messages for this one.</p>' : l.failed ? '<p><b>The photo could not be sent.</b> Ask for another.</p>' : !l.sent ? '<p><b>Photo on its way.</b> It appears here when it arrives.</p>'
+  : `<button class="shot" data-zoom aria-label="Enlarge photo"><img class="pic" alt="Photo from the crew" src="api/photo/${g.code}/${l.photo}"></button>`;
+function chat(g) {
+  const wait = sending.filter(x => x.code === g.code && x.id > g.lastCmd).reverse().map(x => `<div class="msg mine"><b>You</b> <time>On its way</time><p>${esc(x.text)}</p></div>`).join('');
+  return wait + (g.log.slice().reverse().map(l => {
+    const time = new Date(l.t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    if (l.from === 'SHIP COMPUTER') return `<p class="sys">${esc(l.text)} <time>${time}</time></p>`;
+    const crew = l.from === 'CREW';
+    return `<div class="msg ${crew ? '' : 'mine'}"><b>${crew ? 'Crew' : 'You'}</b> <time>${time}</time>${l.photo ? picture(g, l) : ''}${l.text ? `<p>${esc(l.text)}</p>` : ''}</div>`;
+  }).join('') || '<p class="sys">Quiet so far.</p>');
 }
 
 const playerLink = () => { const p = store.get('phone').replace(/[^\d+]/g, ''); return new URL('./', location.href).href + (p ? '#mc=' + p : ''); };
@@ -64,53 +81,54 @@ function draw() {
     if (games.length > 1) h += `<label>Crew<select id="pick">${games.map(x => `<option value="${x.code}" ${x === g ? 'selected' : ''}>${esc(x.ship || 'Unnamed ship')} (${x.code}), ${ago(x.updated)}</option>`).join('')}</select></label>`;
     if (g) {
       h += `<div class="status"><div><p><b>${esc(g.ship || 'Unnamed ship')}</b>, ${esc(g.crew.filter(Boolean).join(' and ') || 'no crew names')}</p><p class="${fresh ? 'live' : 'stale'}">${fresh ? 'Connected now' : `Last heard ${ago(g.updated)}`}</p><p>${g.phase === 'launched' ? 'They launched! Time for the gift shop.' : g.phase === 'intro' ? 'Watching the intro' : g.queued ? 'Your last order is on its way' : 'Searching for parts'}</p></div><strong>${done}/${CORE.length}</strong></div>`;
-      if (g.alarm) { const s = Math.round((g.alarm.endsAt - Date.now()) / 1000); h += `<div class="need"><h3>Alarm: ${esc(g.alarm.title)}</h3><p>${s > 0 ? `About ${s > 90 ? Math.round(s / 60) + ' min' : Math.ceil(s / 10) * 10 + ' seconds'} left.` : 'Time is up. You can still save them.'} ${g.alarm.sent ? '<b>They say the proof is sent. Check your texts.</b>' : ''}</p><div class="acts"><button class="btn" data-cmd="alarm-ok">Crisis averted</button><button class="btn ghost" data-cmd="alarm-cancel">Cancel alarm</button></div></div>`; }
-      for (const id of Object.keys(g.waiting)) { const m = byId(id); if (m) h += `<div class="need"><h3>Check your texts: ${m.part}</h3><p>${m.task}</p><div class="acts"><button class="btn" data-cmd="grant" data-m="${id}">Approve photo</button><button class="btn ghost" data-cmd="retry" data-m="${id}">Ask for another</button></div></div>`; }
+      if (g.alarm) { const s = Math.round((g.alarm.endsAt - Date.now()) / 1000); h += `<div class="need"><h3>Alarm: ${esc(g.alarm.title)}</h3><p>${s > 0 ? `About ${s > 90 ? Math.round(s / 60) + ' min' : Math.ceil(s / 10) * 10 + ' seconds'} left.` : 'Time is up. You can still save them.'} ${g.alarm.sent ? '<b>The crew sent proof.</b>' : ''}</p>${g.alarm.sent ? picture(g, latestPhoto({ log: g.log.filter(l => l.t >= g.alarm.startedAt) }, 'alarm')) : ''}<div class="acts"><button class="btn" data-cmd="alarm-ok">Crisis averted</button><button class="btn ghost" data-cmd="alarm-cancel">Cancel alarm</button></div></div>`; }
+      for (const id of Object.keys(g.waiting)) { const m = byId(id); if (m) h += `<div class="need"><h3>Photo to check: ${m.part}</h3><p>${m.task}</p>${picture(g, latestPhoto(g, id))}<div class="acts"><button class="btn" data-cmd="grant" data-m="${id}">Approve photo</button><button class="btn ghost" data-cmd="retry" data-m="${id}">Ask for another</button></div></div>`; }
+      for (const id of Object.keys(g.hints)) { const m = byId(id); if (m) h += `<div class="need"><h3>Hint wanted: ${m.part}</h3><p>${m.hint}</p><div class="acts"><button class="btn" data-hint="${id}">Send this hint</button></div></div>`; }
+      h += `<h2>Radio</h2><form data-form="msg"><textarea id="msg" rows="2" maxlength="400" aria-label="Message to the crew" placeholder="Message the crew"></textarea><button class="btn">Send</button></form><div class="chat scroll" id="chat">${chat(g)}</div>`;
     } else h += '<div class="need"><h3>No crew yet</h3><p>Send the game link to their phone. They will appear here once they name the ship.</p></div>';
-    h += `<h2>Send a message</h2><form data-form="msg"><textarea id="msg" rows="2" maxlength="400" aria-label="Message to the crew" placeholder="Appears on their radio"></textarea><button class="btn">Send to radio</button></form>
-      <h2>Master alarm</h2>${ALARMS.map(a => `<details id="a-${a.id}"><summary><span>${a.title}</span><em>${a.secs >= 120 ? a.secs / 60 + ' min' : a.secs + ' sec'}</em></summary><div class="in"><p>${a.text}</p><p><b>Code to text if there is no signal:</b> <span class="mono">${a.code}</span></p><button class="btn danger" data-alarm="${a.id}">Trigger alarm</button></div></details>`).join('')}
+    h += `<h2>Master alarm</h2>${ALARMS.map(a => `<details id="a-${a.id}"><summary><span>${a.title}</span><em>${a.secs >= 120 ? a.secs / 60 + ' min' : a.secs + ' sec'}</em></summary><div class="in"><p>${a.text}</p><p><b>Code to text if there is no signal:</b> <span class="mono">${a.code}</span></p><button class="btn danger" data-alarm="${a.id}">Trigger alarm</button></div></details>`).join('')}
       <details id="a-custom"><summary><span>Make your own</span></summary><div class="in"><form data-form="custom"><label>Name<input id="ct" maxlength="50" placeholder="Snack emergency"></label><label>What must they do?<textarea id="cx" rows="2" maxlength="300"></textarea></label><label>Minutes<input id="cm" type="number" inputmode="numeric" min="1" max="60" value="3"></label><button class="btn danger">Trigger alarm</button></form></div></details>
       <h2>Parts, answers and overrides</h2>${MISSIONS.map(m => missionCard(m, g)).join('')}
       <h2>Launch</h2><p>The launch console opens at ${CORE.length} parts. You can also clear them early. Code to text: <span class="mono">${LAUNCH_CODE}</span></p><button class="btn" data-cmd="clear">Clear them for launch now</button><p style="margin-top:14px">To end an alarm by text, send <span class="mono">${ALLCLEAR_CODE}</span>.</p>
-      <h2>Send the game to their phone</h2><form data-form="phone" class="row"><input id="phone" type="tel" placeholder="Your phone number" aria-label="Your phone number" value="${esc(store.get('phone'))}"><button class="btn">Save</button></form><p class="small">With your number saved, their text buttons go straight to you. It travels in the link and is never sent to the server.</p>
+      <h2>Send the game to their phone</h2><form data-form="phone" class="row"><input id="phone" type="tel" placeholder="Your phone number" aria-label="Your phone number" value="${esc(store.get('phone'))}"><button class="btn">Save</button></form><p class="small">Messages and photos arrive on this page. Your number is only for the backup text button they can use when the signal is bad. It travels in the link and is never sent to the server.</p>
       <div class="acts"><button class="btn" data-share>Share game link</button></div>
-      ${g ? `<h2>Radio log</h2><div class="log">${g.log.slice().reverse().map(l => `<p><b>${esc(l.from)}</b> ${new Date(l.t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}<br>${esc(l.text)}</p>`).join('') || 'Quiet so far.'}</div>
-      <h2>Start over</h2><p>Crew code <span class="mono">${g.code}</span> restores this game on another phone.</p><div class="acts"><button class="btn plain" data-sure="reset">Restart their game</button><button class="btn plain" data-sure="delete">Remove from this list</button></div>` : ''}`;
+      ${g ? `<h2>Start over</h2><p>Crew code <span class="mono">${g.code}</span> restores this game on another phone. Both buttons below also delete the photos.</p><div class="acts"><button class="btn plain" data-sure="reset">Restart their game</button><button class="btn plain" data-sure="delete">Remove from this list</button></div>` : ''}`;
   }
   if (h === last) return;
   // Never redraw under someone who is typing or choosing.
   const act = document.activeElement;
-  if (last && act?.matches('input,textarea,select') && root.contains(act) && store.get('key')) return;
+  if (last && act?.matches('input,textarea,select') && root.contains(act) && store.get('key')) { const c = $('#chat'), g = game(); if (c && g) c.innerHTML = chat(g); return; }
   const open = [...root.querySelectorAll('details[open]')].map(d => d.id);
-  const vals = [...root.querySelectorAll('#msg,#ct,#cx,#cm')].map(i => [i.id, i.value]), lg = $('.log')?.scrollTop;
+  const vals = [...root.querySelectorAll('#msg,#ct,#cx,#cm')].map(i => [i.id, i.value]), lg = $('#chat')?.scrollTop;
   last = h; root.innerHTML = h;
   open.forEach(i => document.getElementById(i)?.setAttribute('open', '')); vals.forEach(([i, v]) => { const e = document.getElementById(i); if (e) e.value = v; });
-  if (lg) $('.log').scrollTop = lg;
+  if (lg && $('#chat')) $('#chat').scrollTop = lg;
 }
 
 document.addEventListener('click', async e => {
   try { ac ||= new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); } catch {}
   const b = e.target.closest('button'); if (!b) return;
   const d = b.dataset;
-  if (d.cmd) { b.disabled = true; await send(d.cmd, d.m ? { mission: d.m } : {}, d.cmd === 'grant' ? 'Part approved' : 'Sent'); b.disabled = false; }
-  else if (d.hint) send('msg', { text: `Hint for the ${byId(d.hint).part}: ${byId(d.hint).hint}` }, 'Hint sent to their radio');
+  if ('zoom' in d) b.classList.toggle('full');
+  else if (d.cmd) { b.disabled = true; await send(d.cmd, d.m ? { mission: d.m } : {}, d.cmd === 'grant' ? 'Part approved' : d.cmd === 'retry' ? 'Asked for another photo' : 'Sent'); b.disabled = false; }
+  else if (d.hint) send('msg', { mission: d.hint, text: `Hint for the ${byId(d.hint).part}: ${byId(d.hint).hint}` }, 'Hint sent to their radio');
   else if (d.alarm) send('alarm', { alarm: d.alarm }, 'Alarm triggered');
   else if ('share' in d) {
     const url = playerLink();
     if (navigator.share) navigator.share({ url }).catch(() => {}); else { await navigator.clipboard.writeText(url).catch(() => {}); toast('Link copied'); }
   } else if (d.sure) {
-    // Two taps, because this wipes progress.
+    // Two taps, because this wipes progress, messages and photos.
     if (!d.armed) { d.armed = 1; const t = b.textContent; b.textContent = 'Tap again to confirm'; setTimeout(() => { delete d.armed; b.textContent = t; }, 4000); return; }
     if (d.sure === 'reset') send('reset', {}, 'Game restarted');
     else { try { await api('delete', { code: game().code }); toast('Removed'); refresh(); } catch (x) { toast(x.message); } }
   }
 });
-document.addEventListener('change', e => { if (e.target.id === 'pick') { sel = e.target.value; store.set('game', sel); seenWait = null; e.target.blur(); draw(); } });
+document.addEventListener('change', e => { if (e.target.id === 'pick') { sel = e.target.value; store.set('game', sel); seenCrew = null; e.target.blur(); draw(); } });
 document.addEventListener('submit', e => {
   e.preventDefault(); const f = e.target.dataset.form; document.activeElement.blur();
   if (f === 'key') { store.set('key', $('#key').value.trim()); refresh(); }
   if (f === 'phone') { store.set('phone', $('#phone').value.trim()); toast('Saved on this phone'); draw(); }
-  if (f === 'msg') { const t = $('#msg').value.trim(); if (t) { send('msg', { text: t }, 'Message sent'); $('#msg').value = ''; } }
+  if (f === 'msg') { const t = $('#msg').value.trim(); if (t) { $('#msg').value = ''; send('msg', { text: t }, 'Message sent').then(ok => { if (!ok && $('#msg') && !$('#msg').value) $('#msg').value = t; }); } }
   if (f === 'custom') { const t = $('#cx').value.trim(); if (!t) return toast('Say what they must do.'); send('alarm', { title: $('#ct').value.trim() || 'Master alarm', text: t, secs: (+$('#cm').value || 3) * 60 }, 'Alarm triggered'); }
 });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });

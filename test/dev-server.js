@@ -26,7 +26,7 @@ export function serve(port = 8787, key = 'test') {
     if (path.startsWith('/api/')) {
       let body = ''; for await (const c of q) body += c;
       const res = await handleApi(new Request('http://x' + path, { method: q.method, headers: q.headers, body: q.method === 'POST' ? body : undefined }), env, path.slice(5));
-      r.writeHead(res.status, Object.fromEntries(res.headers)); return r.end(await res.text());
+      r.writeHead(res.status, Object.fromEntries(res.headers)); return r.end(Buffer.from(await res.arrayBuffer()));
     }
     let f = path === '/' ? '/index.html' : path === '/control' ? '/control.html' : path;
     try { const d = await readFile(new URL('../public' + f, import.meta.url)); r.writeHead(200, { 'content-type': TYPES[f.split('.').pop()] || 'text/plain' }); r.end(d); } catch { r.writeHead(404); r.end(); }

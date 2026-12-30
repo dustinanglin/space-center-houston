@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MISSIONS, CORE, ALARMS, ZONES, checkAnswer } from '../public/js/missions.js';
-import { newState, applyCommand, radioCode, tryAnswer, canLaunch, coreDone, LAUNCH_CODE } from '../public/js/core.js';
+import { newState, applyCommand, radioCode, tryAnswer, canLaunch, coreDone, LAUNCH_CODE, crewSays, askHint, latestPhoto, upgrade } from '../public/js/core.js';
 import { handleApi } from '../src/api.js';
 import { fakeD1 } from './dev-server.js';
 
@@ -56,4 +56,36 @@ test('api: sync, host orders, passcode', async () => {
   assert.equal((await (await call('restore/ABCDEF')).json()).ship, 'Comet');
   assert.equal((await call('restore/ZZZZZZ')).status, 404);
   assert.equal((await call('sync', { state: { code: 'x' } })).status, 400);
+});
+
+const CID = 'ab'.repeat(12), JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]).toString('base64');
+test('chat, hints and photos in the crew log', () => {
+  const s = fresh();
+  assert.equal(crewSays(s, '   '), false);
+  assert.ok(crewSays(s, 'Hello'));
+  assert.ok(askHint(s, 'legs')); assert.equal(askHint(s, 'legs'), false);
+  applyCommand(s, { id: 1, type: 'msg', payload: { text: 'Look up', mission: 'legs' } }); assert.deepEqual(s.hints, {});
+  crewSays(s, '', { photo: CID, ref: 'legs' }); assert.ok(s.waiting.legs); assert.equal(latestPhoto(s, 'legs').photo, CID);
+  for (let i = 0; i < 400; i++) crewSays(s, 'x'.repeat(300));
+  assert.ok(JSON.stringify(s).length < 40000);
+});
+test('a game saved by the first version still works', () => {
+  const old = fresh(); delete old.hints; old.parts.legs = { at: 1, how: 'code' };
+  const s = upgrade(old); assert.deepEqual(s.hints, {}); assert.ok(s.parts.legs); assert.ok(askHint(s, 'robot'));
+});
+test('api: photos need the crew code and id, and go when the game restarts', async () => {
+  const env = { DB: fakeD1(), HOST_KEY: 'k' };
+  const call = (path, body, key) => handleApi(new Request('http://x/', { method: body ? 'POST' : 'GET', headers: key ? { 'x-host-key': key } : {}, body: body && JSON.stringify(body) }), env, path);
+  const up = o => call('photo', { code: 'ABCDEF', cid: CID, data: JPEG, ...o });
+  assert.equal((await up()).status, 404);
+  await call('sync', { state: fresh(), after: 0 });
+  assert.equal((await up({ data: Buffer.from('<html>').toString('base64') })).status, 400);
+  assert.equal((await up({ cid: '../x' })).status, 400);
+  assert.equal((await up({ data: '/9j/' + 'A'.repeat(1200000) })).status, 413);
+  assert.equal((await up()).status, 200); assert.equal((await up()).status, 200);
+  const r = await call(`photo/ABCDEF/${CID}`); assert.equal(r.headers.get('content-type'), 'image/jpeg');
+  assert.equal(Buffer.from(await r.arrayBuffer()).toString('base64'), JPEG);
+  assert.equal((await call(`photo/ABCDEG/${CID}`)).status, 404);
+  await call('host/command', { code: 'ABCDEF', type: 'reset' }, 'k');
+  assert.equal((await call(`photo/ABCDEF/${CID}`)).status, 404);
 });

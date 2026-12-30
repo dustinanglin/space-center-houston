@@ -41,7 +41,10 @@ Needs Wrangler 4.148.0 or later.
 The game is saved on the players' phone and works offline after the first load. If the link to Mission Control
 drops, the host can text a code word (listed in Mission Control) and the crew types it into the Radio screen.
 
-Photos go by ordinary text message and never touch the server. The server stores the ship name, call signs and progress.
+Messages and photos go through the game. Photos are shrunk on the phone (which also drops location data), wait in a
+queue until there is signal, and are kept in the private D1 database, never in this repo. Seeing one takes the crew
+code and the photo's random id. They are deleted when the game is restarted or removed, and after 14 days at most.
+Ordinary texting stays as a small backup link.
 
 Fonts: Bungee, Barlow Condensed (SIL Open Font License) and Special Elite (Apache License 2.0), from Fontsource.
 

@@ -11,19 +11,41 @@ export function newCode(rand = n => crypto.getRandomValues(new Uint32Array(n))) 
 
 export function newState(code) {
   return { v: 1, code, ship: '', crew: ['', ''], phase: 'intro', parts: {}, waiting: {}, tries: {}, unseen: [],
-    log: [], alarm: null, alarmsBeaten: 0, clearance: false, lastCmd: 0, startedAt: 0, launchedAt: 0 };
+    hints: {}, log: [], alarm: null, alarmsBeaten: 0, clearance: false, lastCmd: 0, startedAt: 0, launchedAt: 0 };
 }
 
-export function say(s, text, from = 'MISSION CONTROL', now = Date.now()) {
-  s.log.push({ t: now, from, text });
-  if (s.log.length > 60) s.log.splice(0, s.log.length - 60);
+/** Games saved by an earlier version get any fields added since. */
+export const upgrade = s => ({ ...newState(s.code), ...s });
+
+export function say(s, text, from = 'MISSION CONTROL', now = Date.now(), extra = {}) {
+  s.log.push({ t: now, from, text, ...extra });
+  while (s.log.length > 150 || (s.log.length > 1 && JSON.stringify(s.log).length > 24000)) s.log.shift();
 }
+
+/** A message from the players. `photo` is the id of a picture that uploads separately. */
+export function crewSays(s, text, { photo, ref } = {}, now = Date.now()) {
+  text = String(text || '').trim().slice(0, 300);
+  if (!text && !photo) return false;
+  say(s, text, 'CREW', now, { ...(photo ? { photo, sent: false } : {}), ...(ref ? { ref } : {}) });
+  if (photo && byId(ref) && !s.parts[ref]) { s.waiting[ref] = now; delete s.hints[ref]; }
+  if (photo && ref === 'alarm' && s.alarm) s.alarm.sent = true;
+  return true;
+}
+
+export function askHint(s, id, now = Date.now()) {
+  if (!byId(id) || s.hints[id]) return false;
+  s.hints[id] = now;
+  return crewSays(s, `We need a hint for the ${byId(id).part}, please!`, { ref: id }, now);
+}
+
+/** The newest picture sent for a mission, or for the current alarm. */
+export const latestPhoto = (s, ref) => s.log.findLast?.(l => l.photo && l.ref === ref) ?? s.log.filter(l => l.photo && l.ref === ref).pop();
 
 export function grant(s, id, how, now = Date.now()) {
   const m = byId(id);
   if (!m || s.parts[id]) return false;
   s.parts[id] = { at: now, how };
-  delete s.waiting[id];
+  delete s.waiting[id]; delete s.hints[id];
   s.unseen.push(id);
   say(s, `${m.part} recovered.`, 'SHIP COMPUTER', now);
   if (!m.bonus && coreDone(s) === CORE.length) say(s, 'All systems repaired. The launch console is unlocked!', 'SHIP COMPUTER', now);
@@ -65,7 +87,7 @@ export function applyCommand(s, cmd, now = Date.now()) {
       delete s.waiting[p.mission];
       say(s, p.text || 'We could not confirm that photo. Please try another one.', undefined, now);
       return 'message';
-    case 'msg': if (!p.text) return null; say(s, String(p.text).slice(0, 500), undefined, now); return 'message';
+    case 'msg': if (!p.text) return null; delete s.hints[p.mission]; say(s, String(p.text).slice(0, 500), undefined, now); return 'message';
     case 'alarm': {
       const a = p.alarm ? ALARMS.find(x => x.id === p.alarm) : p;
       if (!a || s.phase !== 'play') return null;

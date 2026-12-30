@@ -1,6 +1,7 @@
 import { MISSIONS, CORE, ZONES, byId } from './missions.js';
-import { newState, newCode, applyCommand, radioCode, tryAnswer, coreDone, canLaunch, slots, endAlarm, say } from './core.js';
+import { newState, newCode, applyCommand, radioCode, tryAnswer, coreDone, canLaunch, slots, endAlarm, say, crewSays, askHint, latestPhoto, upgrade } from './core.js';
 import { planetScene, spaceScene, icon } from './art.js';
+import { queue, newCid, shrink } from './photos.js';
 import { sfx, wake, toggleSound, soundOn, startSiren, stopSiren } from './audio.js';
 
 const $ = s => document.querySelector(s), app = $('#app');
@@ -10,7 +11,7 @@ const KEY = 'jsc713.game';
 // ---------- saved state ----------
 let S;
 try { S = JSON.parse(localStorage.getItem(KEY)); } catch {}
-if (!S || S.v !== 1) S = newState(newCode());
+if (!S || S.v !== 1) S = newState(newCode()); else S = upgrade(S);
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
 // Mission Control's phone number arrives in the link (#mc=...). It stays on this phone.
 const mc = new URLSearchParams(location.hash.slice(1)).get('mc');
@@ -18,7 +19,9 @@ if (mc) { localStorage.setItem('jsc713.mc', mc.replace(/[^\d+]/g, '')); history.
 const phone = () => localStorage.getItem('jsc713.mc') || '';
 const sms = body => `sms:${phone()}?&body=${encodeURIComponent(body)}`;
 
-const ui = { tab: 'ship', mission: null, step: 0, drafts: {}, flash: '', party: null, min: false, seenLog: +localStorage.getItem('jsc713.seen') || 0, launch: null, restore: false };
+const ui = { tab: 'ship', mission: null, step: 0, drafts: {}, flash: '', party: null, min: false, seenLog: +localStorage.getItem('jsc713.seen') || 0, launch: null, restore: false, busyPhoto: false };
+const pics = new Map(); // pictures taken on this phone since the page opened
+let synced = 0;
 const shipName = () => S.ship || 'your ship';
 const lead = m => { const c = S.crew.filter(Boolean); return c.length ? c[MISSIONS.indexOf(m) % c.length] : ''; };
 const unread = () => S.log.filter(l => l.from === 'MISSION CONTROL' && l.t > ui.seenLog).length;
@@ -75,25 +78,41 @@ function partsView() {
 
 function missionView(m) {
   const done = S.parts[m.id], wait = S.waiting[m.id], who = lead(m), tries = S.tries[m.id] || 0;
-  const photoMsg = `${shipName()} to Mission Control: here is our photo for the ${m.part}!`;
-  const photo = `<a class="btn big" href="${esc(sms(photoMsg))}" data-act="sent" data-v="${m.id}">Text photo to Mission Control</a><button class="link" data-act="sent" data-v="${m.id}">We already sent it</button>`;
+  const photo = `${photoButton(m.id, wait ? 'Send a different photo' : 'Take or choose a photo', wait)}${backup(`${shipName()} to Mission Control: here is our photo for the ${m.part}!`, `data-act="sent" data-v="${m.id}"`)}`;
+  const pic = wait && latestPhoto(S, m.id);
   return `<section class="page mission"><button class="back" data-act="tab" data-v="parts">Back to list</button>
     <div class="badge ${done ? 'on' : ''}">${icon(m.slot)}</div><h1>${m.title}</h1><p class="part">Part needed: <b>${m.part}</b></p>
     <p class="tele">${m.story}</p>
     <div class="panel"><h2>Where to look</h2><p>${m.where}</p><p class="tag">${ZONES[m.zone].real}: ${m.find}</p></div>
     <div class="panel orange"><h2>${m.type === 'photo' ? 'Photo task' : 'Decode task'}${who ? `<span>Lead: ${esc(who)}</span>` : ''}</h2><p class="task">${m.task}</p>
     ${done ? `<p class="ok">Installed</p><p>${m.fact}</p>`
-      : wait ? `<div class="waiting"><div class="radar"></div><p><b>Mission Control is checking your photo.</b><br>You can carry on with other parts while you wait.</p></div>${m.type === 'photo' ? photo : ''}`
+      : wait ? `<div class="waiting">${pic ? picture(pic) : '<div class="radar"></div>'}<p><b>${pic && !pic.sent ? 'Your photo will send when there is signal.' : 'Mission Control is checking your photo.'}</b><br>You can carry on with other parts while you wait.</p></div>${m.type === 'photo' ? photo : ''}`
       : m.type === 'photo' ? photo
       : `<form data-form="answer" data-v="${m.id}"><input id="answer" autocomplete="off" autocorrect="off" enterkeyhint="go" placeholder="${m.placeholder}" aria-label="${m.placeholder}" value="${esc(ui.drafts['a' + m.id])}"><button class="btn big">Check answer</button></form><p class="flash" role="status">${esc(ui.flash)}</p>${tries >= 2 ? '<p class="small">Sign missing or not sure? Send a photo of what you found instead.</p>' + photo : ''}`}</div>
-    ${done ? '' : `<a class="btn ghost" href="${esc(sms(`${shipName()} to Mission Control: we need a hint for the ${m.part}, please!`))}">Ask for a hint</a>`}</section>`;
+    ${done ? '' : S.hints[m.id] ? '<p class="asked">Hint requested. The answer will arrive on your radio.</p>' : `<button class="btn ghost" data-act="hint" data-v="${m.id}">Ask Mission Control for a hint</button>`}</section>`;
+}
+
+function photoButton(ref, label, quiet) {
+  return `<label class="btn ${quiet ? 'ghost' : 'big'} pick ${ui.busyPhoto ? 'off' : ''}">${ui.busyPhoto ? 'Preparing photo' : label}<input type="file" accept="image/*" data-photo="${ref}" ${ui.busyPhoto ? 'disabled' : ''}></label>`;
+}
+const backup = (body, attrs = '') => `<a class="link" href="${esc(sms(body))}" ${attrs}>No signal? Send a text instead</a>`;
+const picture = l => `<img class="pic" alt="Photo from the crew" src="${pics.get(l.photo) || `api/photo/${S.code}/${l.photo}`}">`;
+function chatLog() {
+  if (!S.log.length) return '<p class="sys">No messages yet. Static. More static.</p>';
+  return S.log.slice().reverse().map(l => {
+    const time = new Date(l.t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    if (l.from === 'SHIP COMPUTER') return `<p class="sys">${esc(l.text)} <time>${time}</time></p>`;
+    const mine = l.from === 'CREW', stuck = mine && (l.photo ? !l.sent : l.t > synced && document.body.classList.contains('offline'));
+    return `<div class="msg ${mine ? 'mine' : ''}"><b>${mine ? 'You' : 'Mission Control'}</b> <time>${stuck ? (l.failed ? 'Not sent. Please try again.' : 'Waiting to send') : time}</time>${l.photo ? picture(l) : ''}${l.text ? `<p>${esc(l.text)}</p>` : ''}</div>`;
+  }).join('');
 }
 
 function radioView() {
   return `<section class="page"><h1>Radio</h1>
-    <a class="btn big" href="${esc(sms(`${shipName()} calling Mission Control: `))}">Text Mission Control</a>
-    <form data-form="radio" class="row"><input id="radio" autocomplete="off" autocorrect="off" autocapitalize="characters" placeholder="Secret code" aria-label="Secret code" value="${esc(ui.drafts.radio)}"><button class="btn">Enter</button></form><p class="flash" role="status">${esc(ui.flash)}</p>
-    <div class="paper">${S.log.length ? S.log.slice().reverse().map(l => `<p><b>${esc(l.from)}</b> <time>${new Date(l.t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</time><br>${esc(l.text)}</p>`).join('') : '<p>No messages yet. Static. More static.</p>'}</div>
+    <form data-form="chat"><textarea id="chat" rows="2" maxlength="300" aria-label="Message to Mission Control" placeholder="Message Mission Control">${esc(ui.drafts.chat)}</textarea><div class="two">${photoButton('chat', 'Send a photo', true)}<button class="btn">Send message</button></div></form>
+    ${backup(`${shipName()} calling Mission Control: `)}
+    <div class="chat" id="log">${chatLog()}</div>
+    <div class="panel"><h2>Secret code</h2><p class="small">Mission Control may give you one if the signal is bad.</p><form data-form="radio" class="row"><input id="radio" autocomplete="off" autocorrect="off" autocapitalize="characters" placeholder="Secret code" aria-label="Secret code" value="${esc(ui.drafts.radio)}"><button class="btn">Enter</button></form><p class="flash" role="status">${esc(ui.flash)}</p></div>
     <div class="panel"><h2>Ship settings</h2><p>Crew code: <b class="mono">${S.code}</b><br><span class="small">Type this on another phone to carry on there.</span></p>
     <button class="btn ghost" data-act="sound">Sound is ${soundOn() ? 'on' : 'off'}</button>
     <form data-form="phone" class="row"><input id="phone" type="tel" placeholder="Mission Control phone" aria-label="Mission Control phone number" value="${esc(ui.drafts.phone ?? phone())}"><button class="btn">Save</button></form></div></section>`;
@@ -106,7 +125,7 @@ function alarmView() {
   if (ui.min) return `<button class="alarm-min" data-act="alarm-max"><b>${esc(a.title)}</b><span class="clock"></span></button>`;
   return `<div class="alarm" role="alertdialog" aria-label="Master alarm"><div class="alarm-in"><p class="kicker">Master alarm</p><h1>${esc(a.title)}</h1><div class="clock big"></div><p class="tele">${esc(a.text)}</p>
     ${a.kind === 'valves' ? pads('Each of you hold one valve. Keep holding!')
-      : `<a class="btn big" href="${esc(sms(`${shipName()} EMERGENCY: ${a.title}! Here is our proof!`))}" data-act="alarm-sent">Text proof to Mission Control</a>${a.sent ? '<p class="ok">Sent. Waiting for the all clear.</p>' : ''}`}
+      : `${photoButton('alarm', a.sent ? 'Send a different photo' : 'Take or choose a photo', a.sent)}${a.sent ? '<p class="ok">Proof sent. Waiting for the all clear.</p>' : ''}${backup(`${shipName()} EMERGENCY: ${a.title}! Here is our proof!`, 'data-act="alarm-sent"')}`}
     <button class="btn ghost backup" data-act="backup" hidden>Switch to backup systems</button>
     <button class="link" data-act="alarm-min">Shrink this alarm</button><p class="small center">Walk, don't run. Astronauts stay with their crew.</p></div></div>`;
 }
@@ -129,7 +148,13 @@ function launchView() {
 
 // ---------- draw ----------
 let last = '', lastAlarm = '';
-function render() {
+function render(soft) {
+  // News from Mission Control must not close the keyboard while someone is typing.
+  if (soft === true && document.activeElement?.matches('#app input:not([type=file]),#app textarea')) {
+    render.stale = true; const l = $('#log'); if (l) l.innerHTML = chatLog();
+    drawAlarm(); return;
+  }
+  render.stale = false;
   let h;
   if (S.phase === 'intro') h = introView();
   else if (ui.launch) h = launchView();
@@ -144,14 +169,18 @@ function render() {
     last = h; app.innerHTML = h;
     if (key === render.key && $('.page')) $('.page').scrollTop = sc;
     render.key = key;
-    if (f && document.getElementById(f)?.matches('input')) document.getElementById(f).focus();
+    if (f && document.getElementById(f)?.matches('input,textarea')) document.getElementById(f).focus();
   }
+  drawAlarm();
+}
+function drawAlarm() {
   const a = S.alarm && S.phase === 'play' ? alarmView() : '';
   document.body.classList.toggle('mini', !!a && ui.min);
   if (a !== lastAlarm) { lastAlarm = a; $('#alarm').innerHTML = a; holds.clear(); }
   tick();
 }
-function commit() { save(); showNext(); render(); }
+function commit(soft) { save(); showNext(); render(soft); }
+document.addEventListener('focusout', () => setTimeout(() => { if (render.stale) render(true); }, 400));
 function showNext() { if (!ui.party && S.unseen.length && !ui.launch) { ui.party = S.unseen.shift(); save(); sfx.part(); } }
 
 function tick() {
@@ -210,9 +239,11 @@ const acts = {
   },
   skip: begin,
   'show-restore'() { ui.restore = true; render(); },
-  tab(v) { ui.tab = v; ui.mission = null; ui.flash = ''; if (v === 'radio') { ui.seenLog = Date.now(); localStorage.setItem('jsc713.seen', ui.seenLog); } render(); },
+  tab(v) { ui.tab = v; ui.mission = null; ui.flash = ''; if (v === 'radio') { $('#note').innerHTML = ''; ui.seenLog = Date.now(); localStorage.setItem('jsc713.seen', ui.seenLog); } render(); },
   open(v) { ui.tab = 'parts'; ui.mission = v; ui.flash = ''; render(); $('.page').scrollTop = 0; },
   sent(v) { if (!S.parts[v]) { S.waiting[v] = Date.now(); setTimeout(() => { commit(); sync(); }, 50); } },
+  hint(v) { if (askHint(S, v)) { sfx.msg(); commit(); sync(); } },
+  note() { $('#note').innerHTML = ''; acts.tab('radio'); },
   sound() { toggleSound(); render(); },
   'party-ok'() { ui.party = null; showNext(); if (!ui.party) { ui.tab = 'ship'; ui.mission = null; } render(); },
   'alarm-min'() { ui.min = true; stopSiren(); render(); },
@@ -224,6 +255,26 @@ const acts = {
   replay() { countdown(); },
 };
 document.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (!b) return; sfx.tap(); acts[b.dataset.act]?.(b.dataset.v); });
+// The page may redraw while the camera is open, so each picker keeps its own listener.
+document.addEventListener('click', e => { const i = e.target.closest?.('input[data-photo]'); if (i) i.onchange = () => { if (i.files[0]) sendPhoto(i.files[0], i.dataset.photo); i.value = ''; }; });
+async function sendPhoto(file, ref) {
+  ui.busyPhoto = true; ui.flash = ''; render();
+  let url;
+  try { url = await shrink(file); } catch { ui.busyPhoto = false; render(); notify('That photo could not be read. Please try another one.'); sfx.no(); return; }
+  ui.busyPhoto = false;
+  const cid = newCid(), m = byId(ref);
+  await queue.add({ cid, code: S.code, data: url.slice(23) });
+  pics.set(cid, url);
+  let text = '';
+  if (ref === 'chat') { text = ui.drafts.chat || ''; ui.drafts.chat = ''; } else if (m) text = `Photo for the ${m.part}`; else if (S.alarm) text = `Proof for ${S.alarm.title}`;
+  crewSays(S, text, { photo: cid, ref: ref === 'chat' ? undefined : ref });
+  if (ref === 'alarm') stopSiren();
+  sfx.msg(); commit(); sync();
+}
+function notify(text, title = '') {
+  $('#note').innerHTML = `<button data-act="note">${title ? `<b>${esc(title)}</b> ` : ''}${esc(text)}</button>`;
+  clearTimeout(notify.t); notify.t = setTimeout(() => { $('#note').innerHTML = ''; }, 9000);
+}
 document.addEventListener('input', e => { const i = e.target.id; ui.drafts[i === 'answer' ? 'a' + ui.mission : i] = e.target.value; });
 
 function feedback(kind) {
@@ -244,6 +295,8 @@ document.addEventListener('submit', async e => {
     const r = radioCode(S, $('#radio').value); ui.drafts.radio = '';
     ui.flash = r === 'already' ? 'That code has already been used.' : r ? 'Code accepted.' : 'Only static. Check the code and try again.';
     r && r !== 'already' ? feedback(r) : sfx.no(); $('#radio').value = ''; commit(); sync();
+  } else if (f === 'chat') {
+    if (crewSays(S, $('#chat').value)) { ui.drafts.chat = ''; $('#chat').value = ''; sfx.msg(); commit(); sync(); }
   } else if (f === 'phone') { localStorage.setItem('jsc713.mc', $('#phone').value.replace(/[^\d+]/g, '')); delete ui.drafts.phone; ui.flash = 'Number saved on this phone.'; render(); }
   else if (f === 'restore') {
     const code = $('#restore').value.trim().toUpperCase();
@@ -252,7 +305,7 @@ document.addEventListener('submit', async e => {
       if (r.status === 404) throw new Error('No game has that crew code.');
       if (!r.ok) throw new Error('No signal. Try again in a moment.');
       const got = await r.json();
-      S = { ...newState(got.code), ...got }; ui.flash = ''; ui.launch = S.phase === 'launched' ? { stage: 'done' } : null; commit();
+      S = upgrade(got); ui.flash = ''; ui.launch = S.phase === 'launched' ? { stage: 'done' } : null; commit();
     } catch (err) { ui.flash = err.message || 'No signal. Try again in a moment.'; render(); }
   }
 });
@@ -265,22 +318,44 @@ async function sync() {
   busy = true;
   try {
     const code = S.code;
-    const r = await fetch('api/sync', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ state: S, after: S.lastCmd }) });
+    const began = Date.now(), r = await fetchFor(12000, 'api/sync', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ state: S, after: S.lastCmd }) });
     if (!r.ok) throw 0;
     const { commands } = await r.json();
+    synced = began;
     if (code === S.code && commands.length) {
+      const seen = S.log.at?.(-1);
       for (const c of commands) {
         const k = applyCommand(S, c);
-        if (k === 'reset') { Object.assign(ui, { tab: 'ship', mission: null, step: 0, party: null, launch: null, drafts: {} }); }
+        if (k === 'reset') { queue.clear(); pics.clear(); Object.assign(ui, { tab: 'ship', mission: null, step: 0, party: null, launch: null, drafts: {} }); }
         if (k) feedback(k);
       }
       if (ui.tab === 'radio') { ui.seenLog = Date.now(); localStorage.setItem('jsc713.seen', ui.seenLog); }
-      commit(); again = true;
+      const l = S.log[S.log.length - 1];
+      if (l && l !== seen && l.from === 'MISSION CONTROL' && ui.tab !== 'radio' && S.phase === 'play') notify(l.text, 'Mission Control:');
+      commit(true); again = true;
     }
-    document.body.classList.remove('offline');
-  } catch { document.body.classList.add('offline'); }
+    if (document.body.classList.contains('offline')) { document.body.classList.remove('offline'); render(true); }
+    upload();
+  } catch { if (!document.body.classList.contains('offline')) { document.body.classList.add('offline'); render(true); } }
   busy = false;
   if (again) { again = false; setTimeout(sync, 150); }
+}
+function fetchFor(ms, url, opt) { const c = new AbortController(), t = setTimeout(() => c.abort(), ms); return fetch(url, { ...opt, signal: c.signal }).finally(() => clearTimeout(t)); }
+
+let uploading = false;
+async function upload() {
+  if (uploading) return;
+  uploading = true;
+  try {
+    for (const it of await queue.all()) {
+      const r = await fetchFor(60000, 'api/photo', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(it) });
+      if (!r.ok && ![400, 409, 413].includes(r.status)) break; // try again on the next sync
+      await queue.remove(it.cid);
+      const l = S.log.find(x => x.photo === it.cid);
+      if (l) { if (r.ok) l.sent = true; else l.failed = true; commit(true); sync(); }
+    }
+  } catch {}
+  uploading = false;
 }
 setInterval(() => { if (!document.hidden) sync(); }, 5000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { sync(); tick(); } });

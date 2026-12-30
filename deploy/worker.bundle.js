@@ -1,6 +1,7 @@
 // The small API that links the players' phone and the Mission Control page.
 const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
-const CODE = /^[A-Z2-9]{6}$/;
+const CODE = /^[A-Z2-9]{6}$/, CID = /^[a-f0-9]{24}$/;
+const MAX_PHOTOS = 150, KEEP_PHOTOS = 14 * 86400000;
 const TYPES = new Set(['grant', 'revoke', 'retry', 'msg', 'alarm', 'alarm-ok', 'alarm-cancel', 'clear', 'reset']);
 
 async function sameKey(a, b) {
@@ -14,7 +15,7 @@ async function handleApi(request, env, path) {
   let body = {};
   if (method === 'POST') {
     const text = await request.text();
-    if (text.length > 40000) return json({ error: 'too big' }, 413);
+    if (text.length > (path === 'photo' ? 1100000 : 60000)) return json({ error: 'too big' }, 413);
     try { body = JSON.parse(text); } catch { return json({ error: 'bad json' }, 400); }
     if (!body || typeof body !== 'object') return json({ error: 'bad json' }, 400);
   }
@@ -33,6 +34,26 @@ async function handleApi(request, env, path) {
     return g ? json(JSON.parse(g.state)) : json({ error: 'not found' }, 404);
   }
 
+  // Photos live in the private database. Reading one takes the crew code and the photo's own random id.
+  if (path === 'photo' && method === 'POST') {
+    const { code, cid, data } = body;
+    if (!CODE.test(code) || !CID.test(cid) || !/^\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(data)) return json({ error: 'bad photo' }, 400);
+    if (!await db.prepare('SELECT 1 AS x FROM games WHERE code = ?').bind(code).first()) return json({ error: 'not found' }, 404);
+    const { n } = await db.prepare('SELECT COUNT(*) AS n FROM photos WHERE code = ?').bind(code).first();
+    if (n >= MAX_PHOTOS) return json({ error: 'too many photos' }, 409);
+    await db.batch([
+      db.prepare('INSERT OR IGNORE INTO photos (code, cid, data, at) VALUES (?, ?, ?, ?)').bind(code, cid, data, now),
+      db.prepare('DELETE FROM photos WHERE at < ?').bind(now - KEEP_PHOTOS),
+    ]);
+    return json({ ok: true });
+  }
+  const ph = path.match(/^photo\/([^/]+)\/([^/]+)$/);
+  if (ph && method === 'GET') {
+    const p = CODE.test(ph[1]) && CID.test(ph[2]) && await db.prepare('SELECT data FROM photos WHERE code = ? AND cid = ?').bind(ph[1], ph[2]).first();
+    if (!p) return json({ error: 'not found' }, 404);
+    return new Response(Uint8Array.from(atob(p.data), c => c.charCodeAt(0)), { headers: { 'content-type': 'image/jpeg', 'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff', 'x-robots-tag': 'noindex' } });
+  }
+
   if (path.startsWith('host/')) {
     if (!env.HOST_KEY) return json({ error: 'HOST_KEY is not set' }, 503);
     if (!await sameKey(request.headers.get('x-host-key') || '', env.HOST_KEY)) return json({ error: 'wrong key' }, 401);
@@ -47,11 +68,12 @@ async function handleApi(request, env, path) {
       const payload = JSON.stringify(body.payload || {});
       if (payload.length > 2000) return json({ error: 'message too long' }, 400);
       const r = await db.prepare('INSERT INTO commands (code, type, payload, at) VALUES (?, ?, ?, ?)').bind(body.code, body.type, payload, now).run();
+      if (body.type === 'reset') await db.prepare('DELETE FROM photos WHERE code = ?').bind(body.code).run();
       return json({ ok: true, id: r.meta.last_row_id });
     }
     if (path === 'host/delete' && method === 'POST') {
       if (!CODE.test(body.code)) return json({ error: 'bad code' }, 400);
-      await db.batch([db.prepare('DELETE FROM games WHERE code = ?').bind(body.code), db.prepare('DELETE FROM commands WHERE code = ?').bind(body.code)]);
+      await db.batch([db.prepare('DELETE FROM games WHERE code = ?').bind(body.code), db.prepare('DELETE FROM commands WHERE code = ?').bind(body.code), db.prepare('DELETE FROM photos WHERE code = ?').bind(body.code)]);
       return json({ ok: true });
     }
   }
