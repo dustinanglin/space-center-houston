@@ -7,7 +7,7 @@ const store = { get: k => localStorage.getItem('jsc713.host.' + k) || '', set: (
 const inLink = new URLSearchParams(location.hash.slice(1)).get('key');
 if (inLink) { store.set('key', inLink); history.replaceState(null, '', location.pathname); }
 
-let games = [], now = 0, sel = store.get('game'), problem = '', seenCrew = null, ac, sending = [];
+let games = [], now = 0, sel = store.get('game'), problem = '', seenCrew = null, ac, sending = [], alerts = 'checking';
 const game = () => games.find(g => g.code === sel) || games[0];
 const ago = t => { const s = Math.max(0, Math.round((now - t) / 1000)); return s < 60 ? `${s} seconds ago` : s < 3600 ? `${Math.round(s / 60)} min ago` : `${Math.round(s / 3600)} h ago`; };
 function toast(t) { const e = $('#toast'); e.textContent = t; e.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove('on'), 2800); }
@@ -26,6 +26,50 @@ async function send(type, payload = {}, note = 'Sent') {
     toast(note); refresh(); return true;
   } catch { toast('Not sent: no signal. Text the crew instead.'); return false; }
 }
+
+// ---------- push alerts ----------
+const isApple = /iPhone|iPad/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const canPush = () => 'PushManager' in window && 'Notification' in window && 'serviceWorker' in navigator;
+const phone = async () => (await navigator.serviceWorker.ready).pushManager;
+async function checkAlerts() {
+  if (!canPush()) alerts = isApple ? 'install' : 'unsupported';
+  else if (Notification.permission === 'denied') alerts = 'blocked';
+  else {
+    const s = Notification.permission === 'granted' && await (await phone()).getSubscription();
+    alerts = s ? 'on' : 'off';
+    if (s) api('push-on', s.toJSON()).catch(() => {}); // keeps the server's copy right
+  }
+  draw();
+}
+async function alertsOn() {
+  // The question must come straight from the tap, before anything else is awaited.
+  if (await Notification.requestPermission() !== 'granted') { await checkAlerts(); return toast('Alerts were not allowed.'); }
+  alerts = 'working'; draw();
+  try {
+    const { key } = await api('push-key'), pm = await phone();
+    const raw = Uint8Array.from(atob(key.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+    const opt = { userVisibleOnly: true, applicationServerKey: raw };
+    let s; try { s = await pm.subscribe(opt); } catch { await (await pm.getSubscription())?.unsubscribe(); s = await pm.subscribe(opt); }
+    await api('push-on', s.toJSON());
+    alerts = 'on'; toast('Alerts are on'); draw();
+  } catch (e) { await checkAlerts(); toast('Alerts could not be turned on. Check the signal and try again.'); }
+}
+async function alertsOff() {
+  const s = await (await phone()).getSubscription();
+  if (s) { await api('push-off', { endpoint: s.endpoint }).catch(() => {}); await s.unsubscribe(); }
+  checkAlerts();
+}
+async function alertsTest() {
+  try { const { sent } = await api('push-test', {}); toast(sent.some(x => x >= 200 && x < 300) ? 'Test sent. Lock your phone and watch for it.' : 'The test was refused. Turn alerts off and on again.'); }
+  catch { toast('No signal. Try again in a moment.'); }
+}
+const alertsPanel = () => `<details id="alerts" class="${alerts === 'on' ? 'done' : ''}"><summary><span>Alerts on this phone</span><em>${{ on: 'On', checking: 'Checking', working: 'Turning on' }[alerts] || 'Off'}</em></summary><div class="in">${{
+  on: '<p>You get an alert when the crew sends a message, a photo or a hint request, even if your phone is locked.</p><div class="acts"><button class="btn" data-alerts="test">Send test alert</button><button class="btn plain" data-alerts="off">Turn off</button></div>',
+  off: '<p>Get an alert when the crew sends something, even if your phone is locked.</p><button class="btn" data-alerts="on">Turn on alerts</button>',
+  install: '<p>On an iPhone, alerts only work from the Home Screen:</p><ol><li>Open this page in Safari and tap the Share button.</li><li>Choose Add to Home Screen. If you see Open as Web App, leave it on.</li><li>Open Mission Control from the new icon and enter your passcode again.</li><li>Come back to this panel and tap Turn on alerts.</li></ol><p>This needs iOS 16.4 or later.</p>',
+  blocked: '<p>Alerts are blocked for Mission Control. Turn them on in your phone\'s notification settings, then reopen this page.</p>',
+  unsupported: '<p>This browser can\'t show alerts. Keep this page open instead.</p>',
+}[alerts] || '<p>One moment.</p>'}</div></details>`;
 
 let timer;
 async function refresh() {
@@ -84,8 +128,8 @@ function draw() {
       if (g.alarm) { const s = Math.round((g.alarm.endsAt - Date.now()) / 1000); h += `<div class="need"><h3>Alarm: ${esc(g.alarm.title)}</h3><p>${s > 0 ? `About ${s > 90 ? Math.round(s / 60) + ' min' : Math.ceil(s / 10) * 10 + ' seconds'} left.` : 'Time is up. You can still save them.'} ${g.alarm.sent ? '<b>The crew sent proof.</b>' : ''}</p>${g.alarm.sent ? picture(g, latestPhoto({ log: g.log.filter(l => l.t >= g.alarm.startedAt) }, 'alarm')) : ''}<div class="acts"><button class="btn" data-cmd="alarm-ok">Crisis averted</button><button class="btn ghost" data-cmd="alarm-cancel">Cancel alarm</button></div></div>`; }
       for (const id of Object.keys(g.waiting)) { const m = byId(id); if (m) h += `<div class="need"><h3>Photo to check: ${m.part}</h3><p>${m.task}</p>${picture(g, latestPhoto(g, id))}<div class="acts"><button class="btn" data-cmd="grant" data-m="${id}">Approve photo</button><button class="btn ghost" data-cmd="retry" data-m="${id}">Ask for another</button></div></div>`; }
       for (const id of Object.keys(g.hints)) { const m = byId(id); if (m) h += `<div class="need"><h3>Hint wanted: ${m.part}</h3><p>${m.hint}</p><div class="acts"><button class="btn" data-hint="${id}">Send this hint</button></div></div>`; }
-      h += `<h2>Radio</h2><form data-form="msg"><textarea id="msg" rows="2" maxlength="400" aria-label="Message to the crew" placeholder="Message the crew"></textarea><button class="btn">Send</button></form><div class="chat scroll" id="chat">${chat(g)}</div>`;
-    } else h += '<div class="need"><h3>No crew yet</h3><p>Send the game link to their phone. They will appear here once they name the ship.</p></div>';
+      h += alertsPanel() + `<h2>Radio</h2><form data-form="msg"><textarea id="msg" rows="2" maxlength="400" aria-label="Message to the crew" placeholder="Message the crew"></textarea><button class="btn">Send</button></form><div class="chat scroll" id="chat">${chat(g)}</div>`;
+    } else h += '<div class="need"><h3>No crew yet</h3><p>Send the game link to their phone. They will appear here once they name the ship.</p></div>' + alertsPanel();
     h += `<h2>Master alarm</h2>${ALARMS.map(a => `<details id="a-${a.id}"><summary><span>${a.title}</span><em>${a.secs >= 120 ? a.secs / 60 + ' min' : a.secs + ' sec'}</em></summary><div class="in"><p>${a.text}</p><p><b>Code to text if there is no signal:</b> <span class="mono">${a.code}</span></p><button class="btn danger" data-alarm="${a.id}">Trigger alarm</button></div></details>`).join('')}
       <details id="a-custom"><summary><span>Make your own</span></summary><div class="in"><form data-form="custom"><label>Name<input id="ct" maxlength="50" placeholder="Snack emergency"></label><label>What must they do?<textarea id="cx" rows="2" maxlength="300"></textarea></label><label>Minutes<input id="cm" type="number" inputmode="numeric" min="1" max="60" value="3"></label><button class="btn danger">Trigger alarm</button></form></div></details>
       <h2>Parts, answers and overrides</h2>${MISSIONS.map(m => missionCard(m, g)).join('')}
@@ -111,6 +155,7 @@ document.addEventListener('click', async e => {
   const d = b.dataset;
   if ('zoom' in d) b.classList.toggle('full');
   else if (d.cmd) { b.disabled = true; await send(d.cmd, d.m ? { mission: d.m } : {}, d.cmd === 'grant' ? 'Part approved' : d.cmd === 'retry' ? 'Asked for another photo' : 'Sent'); b.disabled = false; }
+  else if (d.alerts) ({ on: alertsOn, off: alertsOff, test: alertsTest })[d.alerts]();
   else if (d.hint) send('msg', { mission: d.hint, text: `Hint for the ${byId(d.hint).part}: ${byId(d.hint).hint}` }, 'Hint sent to their radio');
   else if (d.alarm) send('alarm', { alarm: d.alarm }, 'Alarm triggered');
   else if ('share' in d) {
@@ -126,7 +171,7 @@ document.addEventListener('click', async e => {
 document.addEventListener('change', e => { if (e.target.id === 'pick') { sel = e.target.value; store.set('game', sel); seenCrew = null; e.target.blur(); draw(); } });
 document.addEventListener('submit', e => {
   e.preventDefault(); const f = e.target.dataset.form; document.activeElement.blur();
-  if (f === 'key') { store.set('key', $('#key').value.trim()); refresh(); }
+  if (f === 'key') { store.set('key', $('#key').value.trim()); refresh().then(checkAlerts); }
   if (f === 'phone') { store.set('phone', $('#phone').value.trim()); toast('Saved on this phone'); draw(); }
   if (f === 'msg') { const t = $('#msg').value.trim(); if (t) { $('#msg').value = ''; send('msg', { text: t }, 'Message sent').then(ok => { if (!ok && $('#msg') && !$('#msg').value) $('#msg').value = t; }); } }
   if (f === 'custom') { const t = $('#cx').value.trim(); if (!t) return toast('Say what they must do.'); send('alarm', { title: $('#ct').value.trim() || 'Master alarm', text: t, secs: (+$('#cm').value || 3) * 60 }, 'Alarm triggered'); }
@@ -134,3 +179,4 @@ document.addEventListener('submit', e => {
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
 draw(); refresh();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+checkAlerts();

@@ -1,4 +1,6 @@
 // The small API that links the players' phone and the Mission Control page.
+import { news, pushKey, sendPush, validSub } from './push.js';
+
 const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
 const CODE = /^[A-Z2-9]{6}$/, CID = /^[a-f0-9]{24}$/;
 const MAX_PHOTOS = 150, KEEP_PHOTOS = 14 * 86400000;
@@ -10,7 +12,8 @@ async function sameKey(a, b) {
   return x.reduce((d, v, i) => d | (v ^ y[i]), 0) === 0;
 }
 
-export async function handleApi(request, env, path) {
+/** `later` keeps work going after the reply is sent. */
+export async function handleApi(request, env, path, later = p => p) {
   const db = env.DB, now = Date.now(), method = request.method;
   let body = {};
   if (method === 'POST') {
@@ -23,7 +26,10 @@ export async function handleApi(request, env, path) {
   if (path === 'sync' && method === 'POST') {
     const s = body.state;
     if (!s || !CODE.test(s.code) || s.v !== 1) return json({ error: 'bad state' }, 400);
+    const old = await db.prepare('SELECT state FROM games WHERE code = ?').bind(s.code).first();
     await db.prepare('INSERT INTO games (code, state, created, updated) VALUES (?1, ?2, ?3, ?3) ON CONFLICT(code) DO UPDATE SET state = ?2, updated = ?3').bind(s.code, JSON.stringify(s), now).run();
+    const item = news(old && JSON.parse(old.state), s);
+    if (item) later(sendPush(db, new URL(request.url).origin + '/jsc/', item).catch(e => console.error(e)));
     const { results } = await db.prepare('SELECT id, type, payload FROM commands WHERE code = ? AND id > ? ORDER BY id LIMIT 100').bind(s.code, Number(body.after) || 0).all();
     return json({ commands: results.map(r => ({ id: r.id, type: r.type, payload: JSON.parse(r.payload) })) });
   }
@@ -63,6 +69,17 @@ export async function handleApi(request, env, path) {
       const last = Object.fromEntries(pend.results.map(r => [r.code, r.last]));
       return json({ now, games: results.map(r => { const s = JSON.parse(r.state); return { ...s, updated: r.updated, queued: (last[s.code] || 0) > (s.lastCmd || 0) }; }) });
     }
+    if (path === 'host/push-key' && method === 'GET') return json({ key: await pushKey(db) });
+    if (path === 'host/push-on' && method === 'POST') {
+      if (!validSub(body)) return json({ error: 'bad subscription' }, 400);
+      await db.prepare('INSERT OR REPLACE INTO push_subs (endpoint, p256dh, auth, at) VALUES (?, ?, ?, ?)').bind(body.endpoint, body.keys.p256dh, body.keys.auth, now).run();
+      return json({ ok: true });
+    }
+    if (path === 'host/push-off' && method === 'POST') {
+      await db.prepare('DELETE FROM push_subs WHERE endpoint = ?').bind(String(body.endpoint)).run();
+      return json({ ok: true });
+    }
+    if (path === 'host/push-test' && method === 'POST') return json({ sent: await sendPush(db, new URL(request.url).origin + '/jsc/', { title: 'Mission Control test', body: 'Alerts are working. The crew can reach you.' }) });
     if (path === 'host/command' && method === 'POST') {
       if (!CODE.test(body.code) || !TYPES.has(body.type)) return json({ error: 'bad command' }, 400);
       const payload = JSON.stringify(body.payload || {});

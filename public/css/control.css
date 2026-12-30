@@ -22,3 +22,4 @@ textarea,select{width:100%;padding:10px 12px;border:2px solid var(--brass);borde
 [data-form=msg] .btn{margin-top:8px}
 .shot{display:block;padding:0;border:0;background:none;cursor:zoom-in;max-width:100%}.shot .pic{min-height:80px;min-width:80px}
 .shot.full{position:fixed;inset:0;z-index:50;display:grid;place-items:center;background:rgba(0,0,0,.92);cursor:zoom-out}.shot.full .pic{max-height:100vh;border-radius:0;margin:0}
+.in ol{margin:0 0 10px;padding-left:24px}.in li{margin-bottom:6px}#alerts{margin-top:14px}

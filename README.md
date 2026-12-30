@@ -52,3 +52,8 @@ Fonts: Bungee, Barlow Condensed (SIL Open Font License) and Special Elite (Apach
 
 `node deploy/build.js` writes `deploy/worker.bundle.js`, one small module that can be uploaded through the Cloudflare
 API with `DB`, `HOST_KEY` and `COMMIT` set. It copies the files in `public/` from this repo at that commit.
+
+## Alerts
+
+Mission Control can send push alerts when the crew writes, sends a photo, asks for a hint or launches. On an iPhone
+(iOS 16.4 or later) it must first be added to the Home Screen. The signing key is made on first use and kept in D1.

@@ -15,7 +15,7 @@ export function fakeD1() {
   };
   return { prepare: prep, batch: async l => { for (const s of l) await s.run(); } };
 }
-const TYPES = { html: 'text/html', js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml', woff2: 'font/woff2' };
+const TYPES = { html: 'text/html', js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml', woff2: 'font/woff2', png: 'image/png', webmanifest: 'application/manifest+json' };
 export function serve(port = 8787, key = 'test') {
   const env = { DB: fakeD1(), HOST_KEY: key };
   return new Promise(ok => { const s = http.createServer(async (q, r) => {
