@@ -118,9 +118,9 @@ function radioView() {
     ${backup(`${shipName()} calling Mission Control: `)}
     <div class="chat" id="log">${chatLog()}</div>
     <div class="panel"><h2>Secret code</h2><p class="small">Mission Control may give you one if the signal is bad.</p><form data-form="radio" class="row"><input id="radio" autocomplete="off" autocorrect="off" autocapitalize="characters" placeholder="Secret code" aria-label="Secret code" value="${esc(ui.drafts.radio)}"><button class="btn">Enter</button></form><p class="flash" role="status">${esc(ui.flash)}</p></div>
-    <div class="panel"><h2>Ship settings</h2><p>Crew code: <b class="mono">${S.code}</b><br><span class="small">Type this on another phone to carry on there.</span></p>
+    <details class="fold" id="settings" ${ui.settings ? 'open' : ''}><summary>Ship settings</summary><p>Crew code: <b class="mono">${S.code}</b><br><span class="small">Type this on another phone to carry on there.</span></p>
     <button class="btn ghost" data-act="sound">Sound is ${soundOn() ? 'on' : 'off'}</button>
-    <form data-form="phone" class="row"><input id="phone" type="tel" placeholder="Mission Control phone" aria-label="Mission Control phone number" value="${esc(ui.drafts.phone ?? phone())}"><button class="btn">Save</button></form></div></section>`;
+    <form data-form="phone" class="row"><input id="phone" type="tel" placeholder="Mission Control phone" aria-label="Mission Control phone number" value="${esc(ui.drafts.phone ?? phone())}"><button class="btn">Save</button></form></details></section>`;
 }
 
 const pads = label => `<div class="pads"><button class="pad" data-pad="0"><span>${esc(S.crew[0] || 'Crew 1')}</span></button><button class="pad" data-pad="1"><span>${esc(S.crew[1] || 'Crew 2')}</span></button></div><div class="bar"><i id="hold"></i></div><p class="small center">${label}</p>`;
@@ -170,9 +170,10 @@ function render(soft) {
     h = `${body}<nav>${t('ship', 'Ship')}${t('parts', 'Parts')}${t('radio', 'Radio', ui.tab === 'radio' ? 0 : unread())}</nav>${ui.party ? partyView() : ''}`;
   }
   if (h !== last) {
-    const f = document.activeElement?.id, sc = $('.page')?.scrollTop, key = ui.tab + ui.mission;
+    const f = document.activeElement?.id, sc = $('.page')?.scrollTop, lg = $('#log')?.scrollTop, key = ui.tab + ui.mission;
     last = h; app.innerHTML = h;
     if (key === render.key && $('.page')) $('.page').scrollTop = sc;
+    if (lg && $('#log')) $('#log').scrollTop = lg;
     render.key = key;
     if (f && document.getElementById(f)?.matches('input,textarea')) document.getElementById(f).focus();
   }
@@ -235,6 +236,8 @@ function countdown() {
 }
 
 // ---------- taps ----------
+// Remember whether the settings are open, because the page redraws when news arrives.
+document.addEventListener('toggle', e => { if (e.target.id === 'settings') ui.settings = e.target.open; }, true);
 function go(step) { ui.step = step; const s = INTRO[step]; if (s.sound) sfx[s.sound](); render(); }
 function begin() { S.phase = 'play'; S.startedAt = Date.now(); say(S, `Mission Control to ${shipName()}. We read you! Find those parts, and radio if you get stuck.`); ui.tab = 'ship'; commit(); sync(); }
 const acts = {
@@ -302,7 +305,7 @@ document.addEventListener('submit', async e => {
     r && r !== 'already' ? feedback(r) : sfx.no(); $('#radio').value = ''; commit(); sync();
   } else if (f === 'chat') {
     if (crewSays(S, $('#chat').value)) { ui.drafts.chat = ''; $('#chat').value = ''; sfx.msg(); commit(); sync(); }
-  } else if (f === 'phone') { localStorage.setItem('jsc713.mc', $('#phone').value.replace(/[^\d+]/g, '')); delete ui.drafts.phone; ui.flash = 'Number saved on this phone.'; render(); }
+  } else if (f === 'phone') { localStorage.setItem('jsc713.mc', $('#phone').value.replace(/[^\d+]/g, '')); delete ui.drafts.phone; render(); notify('Number saved on this phone.'); }
   else if (f === 'restore') {
     const code = $('#restore').value.trim().toUpperCase();
     try {

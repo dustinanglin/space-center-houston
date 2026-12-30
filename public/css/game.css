@@ -61,6 +61,7 @@ nav b{position:absolute;top:4px;left:calc(50% + 14px);min-width:22px;padding:0 6
 .part{color:var(--gold)}
 .panel{clear:both;margin:16px 0;padding:14px 16px;border-radius:12px;background:var(--cream);color:var(--ink);box-shadow:0 0 0 3px var(--brass)}
 .panel h2{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap;font-size:18px;margin-bottom:8px;color:var(--teal2)}.panel h2 span{font:600 17px Barlow,sans-serif;color:var(--ink)}
+.fold{margin:16px 0;border:2px solid var(--brass);border-radius:12px;padding:0 16px}.fold[open]{padding-bottom:16px}.fold summary{display:flex;justify-content:space-between;align-items:center;min-height:52px;font-weight:600;cursor:pointer;list-style:none}.fold summary::-webkit-details-marker{display:none}.fold summary::after{content:"";width:9px;height:9px;border:solid currentColor;border-width:0 3px 3px 0;transform:translateY(-3px) rotate(45deg)}.fold[open] summary::after{transform:translateY(3px) rotate(225deg)}.fold .btn{margin-top:10px}.fold .row .btn{margin:0}
 .panel.orange h2{color:#a93a1f}.task{font-size:21px;line-height:1.3}
 .tag{margin:0;font-weight:600}
 .ok{display:inline-block;padding:3px 10px;border-radius:6px;background:#2b7672;color:#fff;font-weight:600}
@@ -72,7 +73,7 @@ nav b{position:absolute;top:4px;left:calc(50% + 14px);min-width:22px;padding:0 6
 textarea{display:block;width:100%;padding:10px 12px;border:2px solid var(--brass);border-radius:8px;background:#fffaf0;color:var(--ink);font:400 18px/1.3 Barlow,sans-serif;resize:none}
 [data-form=chat] .two{margin-top:10px}[data-form=chat] .btn{font-size:19px;min-height:52px;display:grid;place-items:center;padding:8px}
 .pick{position:relative;margin:0;font-weight:600}.pick input{position:absolute;inset:0;width:100%;height:100%;min-height:0;margin:0;opacity:0;cursor:pointer;font-size:0}.pick:focus-within{outline:3px solid #fff;outline-offset:2px}.pick.off{opacity:.6}
-.chat{display:flex;flex-direction:column;gap:10px;margin:14px 0 20px}
+.chat{max-height:36vh;overflow-y:auto;display:flex;flex-direction:column;gap:10px;margin:14px 0 20px}
 .msg{max-width:86%;padding:10px 14px;border-radius:14px 14px 14px 3px;background:#fbf4e1;color:#2a241a;overflow-wrap:anywhere}.msg p{margin:4px 0 0}.msg time{color:#6b5f45;font-size:16px}
 .msg.mine{align-self:flex-end;border-radius:14px 14px 3px 14px;background:#bfe0d8}.msg.mine time{color:#33524d}
 .sys{margin:0;text-align:center;color:var(--cream2);font-size:16px}
