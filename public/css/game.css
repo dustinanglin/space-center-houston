@@ -108,6 +108,11 @@ textarea{display:block;width:100%;padding:10px 12px;border:2px solid var(--brass
 .rays{position:absolute;left:50%;top:50%;width:220vmax;height:220vmax;margin:-110vmax;background:repeating-conic-gradient(rgba(242,177,52,.16) 0 10deg,transparent 10deg 20deg);animation:rot 40s linear infinite}
 .party{overflow:hidden}
 
+/* fitting a new part */
+#fit{position:fixed;inset:0;z-index:15;display:none}#fit.on{display:block}
+.flyer.badge{position:absolute;left:-42px;top:-42px;width:84px;height:84px;margin:0;float:none;animation:none;will-change:transform}
+.ring{position:absolute;margin:0;border:5px solid var(--gold);border-radius:50%;transform:translate(-50%,-50%);animation:ring 1s ease-out 2 both}.ring.r2{border-color:#fff8e0;animation-delay:.25s}
+.fresh{transform-box:fill-box;transform-origin:50% 50%;animation:fresh .7s cubic-bezier(.3,1.6,.5,1) both}
 /* master alarm */
 .alarm{z-index:30;background:#7c1c10;animation:alarm 1.2s ease-in-out infinite}
 .alarm-in{width:100%;max-width:430px;padding:18px 18px 10px;border-radius:14px;background:var(--ink);box-shadow:0 0 0 5px var(--gold)}
@@ -148,7 +153,7 @@ textarea{display:block;width:100%;padding:10px 12px;border:2px solid var(--brass
 @keyframes steam{0%{transform:translateY(5px);opacity:0}40%{opacity:.9}100%{transform:translateY(-8px);opacity:0}}
 @keyframes sparkle{0%,55%{opacity:0}60%,80%{opacity:1}100%{opacity:0}}
 @keyframes groan{50%{transform:rotate(1.200deg)}}@keyframes bob{50%{transform:translateY(-3px)}}
-@keyframes reach{50%{transform:rotate(-9deg)}}@keyframes wave{0%,60%,100%{transform:rotate(0)}70%,90%{transform:rotate(-35deg)}80%{transform:rotate(10deg)}}
+@keyframes reach{50%{transform:rotate(-9deg)}}@keyframes ring{from{transform:translate(-50%,-50%) scale(.55);opacity:1}to{transform:translate(-50%,-50%) scale(1.25);opacity:0}}@keyframes fresh{from{transform:scale(.2);opacity:0}}@keyframes wave{0%,60%,100%{transform:rotate(0)}70%,90%{transform:rotate(-35deg)}80%{transform:rotate(10deg)}}
 @keyframes flag{from{transform:skewY(-5deg)}to{transform:skewY(7deg) scaleX(.93)}}
 @keyframes critter{0%{transform:translateX(-40px)}45%,60%{transform:translateX(270px)}100%{transform:translateX(450px)}}@keyframes hop{to{transform:translateY(-6px)}}
 @keyframes cruise{from{transform:translate(-6px,6px)}to{transform:translate(8px,-10px)}}@keyframes flame{from{transform:scaleY(.82)}to{transform:scaleY(1.100)}}
@@ -162,4 +167,4 @@ textarea{display:block;width:100%;padding:10px 12px;border:2px solid var(--brass
 body.offline::after{content:"No signal. The game still works.";position:fixed;z-index:40;left:50%;transform:translateX(-50%);bottom:calc(68px + var(--sb));padding:2px 12px;border-radius:8px 8px 0 0;background:var(--ink);color:var(--cream);font-size:15px;white-space:nowrap;pointer-events:none}
 @media (min-width:600px){#app,.party,.alarm{left:50%;right:auto;width:480px;transform:translateX(-50%)}}
 @media (max-height:620px){.logo{top:7%}.caption{padding:12px}.clock.big{font-size:54px}.pad{max-width:110px}}
-@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01s!important;animation-iteration-count:1!important}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01s!important;animation-iteration-count:1!important}.ring{animation:none!important}}

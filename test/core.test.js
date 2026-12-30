@@ -1,7 +1,10 @@
 import test from 'node:test';
+import { readdirSync, readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { MISSIONS, CORE, ALARMS, ZONES, checkAnswer, readTime, marsTime } from '../public/js/missions.js';
 import { newState, applyCommand, radioCode, tryAnswer, canLaunch, coreDone, LAUNCH_CODE, crewSays, askHint, latestPhoto, upgrade, pack, merge, endAlarm } from '../public/js/core.js';
+import { SPOTS, planetScene, icon } from '../public/js/art.js';
 import { handleApi } from '../src/api.js';
 import { fakeD1 } from './dev-server.js';
 
@@ -50,6 +53,19 @@ test('mission control sees a photo that arrived even if the phone never said so'
   const sent = async () => (await (await call('host/games', null, 'k')).json()).games[0].log.at(-1).sent;
   assert.equal(await sent(), false);
   await call('photo', { code: s.code, cid: CID, data: JPEG }); assert.equal(await sent(), true);
+});
+test('every part has art and a place to fly to', () => {
+  for (const m of MISSIONS) {
+    assert.ok(SPOTS.ship[m.slot] || SPOTS.ground[m.slot], m.slot);
+    assert.ok(icon(m.slot).includes('<path') || icon(m.slot).includes('<circle'), m.slot);
+    const have = new Set([m.slot]); have.fresh = have.mark = m.slot; const svg = planetScene(have);
+    assert.ok(svg.includes('id="mark"'), m.slot); assert.ok(!/undefined|NaN|\$\{/.test(svg), m.slot);
+    if (!['power', 'suits'].includes(m.slot)) assert.ok(svg.includes('class="fresh"'), m.slot);
+    assert.notEqual(planetScene(new Set()), planetScene(new Set([m.slot])));
+  }
+});
+test('every page script parses', () => {
+  for (const f of readdirSync('public/js')) { const r = spawnSync(process.execPath, ['--input-type=module', '--check'], { input: readFileSync('public/js/' + f) }); assert.equal(r.status, 0, f + r.stderr); }
 });
 test('mars time: any real clock time counts, and is kept for Mission Control', () => {
   for (const [a, b] of [['14:05', '14:05'], ['2:05 PM', '14:05'], ['12:10 am', '00:10'], ['1405', '14:05'], ['905', '09:05'], ['14.05.33', '14:05:33'], ['24:39:35', '24:39:35'], ['MTC 7:08', '07:08']]) assert.equal(readTime(a), b);

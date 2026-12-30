@@ -24,7 +24,7 @@ if (mc) { localStorage.setItem('jsc713.mc', mc.replace(/[^\d+]/g, '')); history.
 const phone = () => localStorage.getItem('jsc713.mc') || '';
 const sms = body => `sms:${phone()}?&body=${encodeURIComponent(body)}`;
 
-const ui = { tab: 'ship', mission: null, step: 0, drafts: {}, flash: '', party: null, min: false, seenLog: +localStorage.getItem('jsc713.seen') || 0, launch: null, restore: false, busyPhoto: false };
+const ui = { tab: 'ship', mission: null, step: 0, drafts: {}, flash: '', party: null, min: false, seenLog: +localStorage.getItem('jsc713.seen') || 0, fresh: [], fit: null, launch: null, restore: false, busyPhoto: false };
 const pics = new Map(); // pictures taken on this phone since the page opened
 let synced = 0;
 const shipName = () => S.ship || 'your ship';
@@ -61,6 +61,12 @@ function gauge() {
 }
 
 function shipView() {
+  if (ui.fit) {
+    const m = byId(ui.fit.id), have = slots(S);
+    if (ui.fit.stage) have.fresh = m.slot; else have.delete(m.slot);
+    have.mark = m.slot;
+    return `<section class="home">${planetScene(have)}<div class="dock"><p class="tele">${ui.fit.stage ? 'Installed' : 'Installing'}: ${m.part}</p><p class="small center">Tap to skip</p></div></section>`;
+  }
   const n = coreDone(S), next = CORE.find(m => !S.parts[m.id]);
   return `<section class="home">${planetScene(slots(S))}
     <header class="plate"><div><h1>${esc(shipName())}</h1><p>${n} of ${CORE.length} parts recovered</p></div>${gauge()}</header>
@@ -142,8 +148,8 @@ function partyView() {
 
 function launchView() {
   const l = ui.launch;
-  if (l.stage === 'arm') return `<section class="cinema">${planetScene(slots(S))}<div class="caption"><h1>Launch console</h1><p class="tele">It takes two to fly. Each of you hold one ignition key.</p>${pads('Hold both keys to begin the countdown')}<button class="link" data-act="launch-back">Not yet</button></div></section>`;
-  if (l.stage === 'count') return `<section class="cinema rumble">${planetScene(slots(S))}<div class="count" id="count" role="status">10</div></section>`;
+  if (l.stage === 'arm') return `<section class="cinema">${planetScene(slots(S), { aboard: true })}<div class="caption"><h1>Launch console</h1><p class="tele">It takes two to fly. Each of you hold one ignition key.</p>${pads('Hold both keys to begin the countdown')}<button class="link" data-act="launch-back">Not yet</button></div></section>`;
+  if (l.stage === 'count') return `<section class="cinema rumble">${planetScene(slots(S), { aboard: true })}<div class="count" id="count" role="status">10</div></section>`;
   if (l.stage === 'fly') return `<section class="cinema flying">${spaceScene({ have: new Set([...slots(S), 'engine']) })}<div class="logo"><h1>Liftoff!</h1></div></section>`;
   const mins = Math.max(1, Math.round((S.launchedAt - S.startedAt) / 60000));
   return `<section class="cinema end">${spaceScene({ planet: false, have: new Set([...slots(S), 'engine']) })}<div class="ticket"><p class="kicker">Mission complete</p><h1>${esc(shipName())}</h1><p>has escaped planet JSC-713</p>
@@ -178,6 +184,7 @@ function render(soft) {
     if (f && document.getElementById(f)?.matches('input,textarea')) document.getElementById(f).focus();
   }
   drawAlarm();
+  fitNext();
 }
 function drawAlarm() {
   const a = S.alarm && S.phase === 'play' ? alarmView() : '';
@@ -187,7 +194,46 @@ function drawAlarm() {
 }
 function commit(soft) { save(); showNext(); render(soft); }
 document.addEventListener('focusout', () => setTimeout(() => { if (render.stale) render(true); }, 400));
-function showNext() { if (!ui.party && S.unseen.length && !ui.launch) { ui.party = S.unseen.shift(); save(); sfx.part(); } }
+// A full-screen alarm comes first. Celebrations wait until it is over or made small.
+const waitFor = () => document.hidden || (S.alarm && !ui.min);
+function showNext() { if (!ui.party && S.unseen.length && !ui.launch && !ui.fit && !ui.fresh.length && !waitFor()) { ui.party = S.unseen.shift(); save(); sfx.part(); } }
+
+// ---------- fitting a new part to the ship ----------
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+function fitNext() {
+  if (ui.fit) { if (waitFor() || ui.launch || ui.tab !== 'ship' || S.phase !== 'play') endFit(); return; }
+  if (ui.launch || S.phase !== 'play') { ui.fresh = []; return; }
+  if (!ui.fresh.length || ui.party || ui.tab !== 'ship' || waitFor()) return;
+  const id = ui.fresh.shift(), m = byId(id);
+  if (!m || !S.parts[id]) { showNext(); return render(); }
+  const run = ui.fit = { id, stage: 0, timers: [] };
+  const later = (f, ms) => run.timers.push(setTimeout(() => { if (ui.fit === run) f(); }, ms));
+  const at = () => { const r = $('#mark')?.getBoundingClientRect(); return r && { x: Math.min(innerWidth, Math.max(0, r.x + r.width / 2)), y: Math.max(0, r.y + r.height / 2), r: r.width / 2 }; };
+  const land = () => {
+    run.stage = 1; render(); sfx.bolt();
+    const p = at(), ring = `left:${p?.x}px;top:${p?.y}px;width:${p?.r * 2}px;height:${p?.r * 2}px`;
+    $('#fit').innerHTML = p ? `<i class="ring" style="${ring}"></i><i class="ring r2" style="${ring}"></i>` : '';
+    later(endFit, 2100);
+  };
+  render(); $('#fit').className = 'on';
+  const p = at();
+  if (calm.matches || !p) return land();
+  // The part starts large near the bottom of the screen and flies to its place.
+  $('#fit').innerHTML = `<div class="flyer badge on">${icon(m.slot)}</div>`;
+  const from = `translate(${innerWidth / 2}px,${innerHeight * 0.74}px) scale(1.5)`;
+  $('.flyer').animate([{ transform: from, opacity: 0 }, { transform: from, opacity: 1, offset: 0.2 }, { transform: from, opacity: 1, offset: 0.4 },
+    { transform: `translate(${(innerWidth / 2 + p.x) / 2}px,${Math.min(p.y, innerHeight * 0.74) - 40}px) scale(1.15)`, opacity: 1, offset: 0.75 }, { transform: `translate(${p.x}px,${p.y}px) scale(.35)`, opacity: 0.9 }], { duration: 1300, easing: 'ease-in-out', fill: 'forwards' });
+  later(land, 1280);
+}
+function endFit() {
+  if (!ui.fit) return;
+  const run = ui.fit; run.timers.forEach(clearTimeout); ui.fit = null;
+  // Cut short by an alarm before the part landed: show it again afterwards.
+  if (!run.stage && waitFor() && S.parts[run.id]) ui.fresh.unshift(run.id);
+  $('#fit').className = ''; $('#fit').innerHTML = '';
+  showNext(); render();
+}
+$('#fit').addEventListener('click', endFit);
 
 function tick() {
   if (!S.alarm) return;
@@ -253,8 +299,8 @@ const acts = {
   hint(v) { if (askHint(S, v)) { sfx.msg(); commit(); sync(); } },
   note() { $('#note').innerHTML = ''; if (S.phase === 'play') acts.tab('radio'); },
   sound() { toggleSound(); render(); },
-  'party-ok'() { ui.party = null; showNext(); if (!ui.party) { ui.tab = 'ship'; ui.mission = null; } render(); },
-  'alarm-min'() { ui.min = true; stopSiren(); render(); },
+  'party-ok'() { ui.fresh.push(ui.party); ui.party = null; ui.tab = 'ship'; ui.mission = null; render(); },
+  'alarm-min'() { ui.min = true; stopSiren(); showNext(); render(); },
   'alarm-max'() { ui.min = false; render(); },
   'alarm-sent'() { S.alarm.sent = true; stopSiren(); setTimeout(() => { commit(); sync(); }, 50); },
   backup() { S.endedAlarm = S.alarm.startedAt; say(S, `${S.alarm.title}: backup systems are holding. That was close!`, 'SHIP COMPUTER'); S.alarm = null; stopSiren(); commit(); sync(); },
@@ -326,7 +372,7 @@ function adopt(theirs) {
   const before = S.phase, alarm = S.alarm, had = new Set(S.log.map(l => l.t + l.text));
   S = merge(S, theirs, snap && JSON.parse(snap.text));
   agree(theirs.sv || 0, pack(upgrade(theirs)));
-  if (S.phase !== before) Object.assign(ui, { tab: 'ship', mission: null, step: 0, party: null, drafts: {}, launch: S.phase === 'launched' ? { stage: 'done' } : null });
+  if (S.phase !== before) Object.assign(ui, { tab: 'ship', mission: null, step: 0, party: null, fresh: [], drafts: {}, launch: S.phase === 'launched' ? { stage: 'done' } : null });
   if (S.alarm && S.alarm.startedAt !== alarm?.startedAt) feedback('alarm'); else if (!S.alarm && alarm) stopSiren();
   const l = S.log[S.log.length - 1];
   if (l && !had.has(l.t + l.text) && l.from === 'MISSION CONTROL' && ui.tab !== 'radio' && S.phase === 'play') notify(l.text, 'Mission Control:');
@@ -351,7 +397,7 @@ async function sync() {
       const seen = S.log.at?.(-1);
       for (const c of commands) {
         const k = applyCommand(S, c);
-        if (k === 'reset') { queue.clear(); pics.clear(); Object.assign(ui, { tab: 'ship', mission: null, step: 0, party: null, launch: null, drafts: {} }); }
+        if (k === 'reset') { queue.clear(); pics.clear(); Object.assign(ui, { tab: 'ship', mission: null, step: 0, party: null, fresh: [], launch: null, drafts: {} }); }
         if (k) feedback(k);
       }
       if (ui.tab === 'radio') { ui.seenLog = Date.now(); localStorage.setItem('jsc713.seen', ui.seenLog); }
@@ -372,7 +418,7 @@ function closed() {
   // Still in the intro: nothing is lost, so carry on under a new crew code.
   if (S.phase === 'intro') { S.code = newCode(); S.lastCmd = 0; snap = null; save(); return void setTimeout(sync, 200); }
   S = newState(newCode()); snap = null; queue.clear(); pics.clear(); stopSiren();
-  Object.assign(ui, { tab: 'ship', mission: null, step: 0, party: null, launch: null, drafts: {}, min: false, flash: '' });
+  Object.assign(ui, { tab: 'ship', mission: null, step: 0, party: null, fresh: [], launch: null, drafts: {}, min: false, flash: '' });
   document.activeElement?.blur(); commit(); notify('Mission Control closed that game. You can start a new one.');
 }
 
@@ -392,7 +438,7 @@ async function upload() {
   uploading = false;
 }
 setInterval(() => { if (!document.hidden) sync(); }, 5000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { fromOtherTab(); sync(); tick(); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { fromOtherTab(); showNext(); render(true); sync(); tick(); } });
 /** Two tabs of one browser share the saved copy, so a tab that wakes up starts from it. */
 function fromOtherTab() {
   try {

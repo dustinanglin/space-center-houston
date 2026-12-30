@@ -23,6 +23,7 @@ export const sfx = {
   no: () => { tone(200, 0, 0.16, 'sawtooth'); tone(150, 0.16, 0.25, 'sawtooth'); },
   msg: () => { tone(980, 0, 0.09); tone(1320, 0.11, 0.12); },
   part: () => [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, i * 0.1, 0.3, 'triangle', 0.14)),
+  bolt: () => { noise(0.12, 0.35, 1800); tone(1400, 0.02, 0.18, 'triangle', 0.12, 700); [784, 1175].forEach((f, i) => tone(f, 0.2 + i * 0.09, 0.25, 'triangle', 0.1)); },
   beep: () => tone(880, 0, 0.12, 'square', 0.06),
   crash: () => { noise(2.2, 0.6, 420); tone(160, 0, 1.6, 'sawtooth', 0.1, 35); },
   hit: () => noise(0.5, 0.4, 700),
