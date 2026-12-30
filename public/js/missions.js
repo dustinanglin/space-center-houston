@@ -5,6 +5,7 @@
 //  type "photo":  the crew texts a photo; Mission Control approves it.
 //  answers:       any of these is accepted (case, spaces and punctuation ignored).
 //  code:          the override word Mission Control can text if there is no signal.
+//  accept:        an answer containing any of these words also counts.
 //  time: true     any real clock time is accepted, and Mission Control sees what they typed.
 //  slot:          which piece of the ship art appears (see art.js).
 //  bonus: true    is never needed to launch.
@@ -18,6 +19,7 @@ export const ZONES = {
   star:   { name: 'The Vault of Starships',real: 'Starship Gallery' },
   crews:  { name: 'The Hall of Explorers',  real: 'Astronaut Gallery, with the spacesuits' },
   yard:   { name: 'The Outer Boneyard',    real: 'Independence Plaza (outdoors)' },
+  theater:{ name: 'The Dream Dome',        real: 'Space Center Theater, optional film' },
   tram:   { name: 'The Far Outposts',      real: 'NASA tram tour' },
 };
 
@@ -216,6 +218,20 @@ export const MISSIONS = [
     hint: 'It shares its name with something you might eat with beans.',
     fact: 'Kennedy gave the speech in a football stadium on a very hot day in September 1962.',
   },
+  {
+    id: 'film', slot: 'projector', zone: 'theater', code: 'POPCORN', type: 'answer', bonus: true,
+    part: 'Movie Night Projector',
+    title: 'Go to the movies',
+    story: 'It is a long flight home and the crew needs a movie night. The locals tell their greatest Moon stories in a giant dark dome.',
+    where: 'Only for crews who see the film The Moonwalkers. Skip this one if you don\'t. Keep phones away during the show, listen closely, and answer afterwards.',
+    find: 'The Moonwalkers: A Journey with Tom Hanks',
+    task: 'Tom Hanks tells how he pretended to be a spacewalking astronaut when he was a kid. Where did he do it?',
+    placeholder: 'Where he pretended',
+    answers: ['pool'], accept: ['pool', 'underwater', 'under water', 'in water', 'in the water'],
+    fallback: 'Did you miss that part? Send a photo of the crew outside the theater instead.',
+    hint: 'He breathed through a garden hose while he did it. Where would you need to do that?',
+    fact: 'Real astronauts practice spacewalks underwater too. NASA trains them in a giant pool in Houston, with a full-size copy of space station parts at the bottom.',
+  },
 ];
 
 export const CORE = MISSIONS.filter(m => !m.bonus);
@@ -263,6 +279,7 @@ export function checkAnswer(m, input) {
   if (!v) return null;
   if (v === normalize(m.code)) return 'code';
   if (m.time) return readTime(input) ? 'answer' : null;
+  if (m.accept?.some(a => v.includes(normalize(a)))) return 'answer';
   if (m.type === 'answer' && m.answers.some(a => normalize(a) === v)) return 'answer';
   return null;
 }

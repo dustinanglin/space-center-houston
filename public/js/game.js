@@ -93,7 +93,7 @@ function missionView(m) {
     ${done ? `<p class="ok">Installed</p><p>${m.fact}</p>`
       : wait ? `<div class="waiting">${pic ? picture(pic) : '<div class="radar"></div>'}<p><b>${pic && !pic.sent ? 'Your photo will send when there is signal.' : 'Mission Control is checking your photo.'}</b><br>You can carry on with other parts while you wait.</p></div>${m.type === 'photo' ? photo : ''}`
       : m.type === 'photo' ? photo
-      : `<form data-form="answer" data-v="${m.id}"><input id="answer" autocomplete="off" autocorrect="off" enterkeyhint="go" placeholder="${m.placeholder}" aria-label="${m.placeholder}" value="${esc(ui.drafts['a' + m.id])}"><button class="btn big">Check answer</button></form><p class="flash" role="status">${esc(ui.flash)}</p>${tries >= 2 || m.time ? '<p class="small">Sign missing or not sure? Send a photo of what you found instead.</p>' + photo : ''}`}</div>
+      : `<form data-form="answer" data-v="${m.id}"><input id="answer" autocomplete="off" autocorrect="off" enterkeyhint="go" placeholder="${m.placeholder}" aria-label="${m.placeholder}" value="${esc(ui.drafts['a' + m.id])}"><button class="btn big">Check answer</button></form><p class="flash" role="status">${esc(ui.flash)}</p>${tries >= 2 || m.time ? '<p class="small">' + (m.fallback || 'Sign missing or not sure? Send a photo of what you found instead.') + '</p>' + photo : ''}`}</div>
     ${done ? '' : S.hints[m.id] ? '<p class="asked">Hint requested. The answer will arrive on your radio.</p>' : `<button class="btn ghost" data-act="hint" data-v="${m.id}">Ask Mission Control for a hint</button>`}</section>`;
 }
 
@@ -294,7 +294,7 @@ document.addEventListener('submit', async e => {
   if (f === 'answer') {
     const id = e.target.dataset.v, v = $('#answer').value; if (!v.trim()) return;
     if (tryAnswer(S, id, v)) { ui.flash = ''; document.activeElement.blur(); }
-    else { ui.flash = byId(id).time ? 'Type it like a clock, such as 14:05.' : ['That does not match our scanner. Look again!', 'Not quite. Check the signs nearby.', 'Still no match. Mission Control can help.'][Math.min(2, S.tries[id] - 1)]; sfx.no(); }
+    else { ui.flash = byId(id).time ? 'Type it like a clock, such as 14:05.' : byId(id).id === 'film' ? 'Not quite. Think back to his story!' : ['That does not match our scanner. Look again!', 'Not quite. Check the signs nearby.', 'Still no match. Mission Control can help.'][Math.min(2, S.tries[id] - 1)]; sfx.no(); }
     commit(); sync();
   } else if (f === 'radio') {
     const r = radioCode(S, $('#radio').value); ui.drafts.radio = '';

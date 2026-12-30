@@ -21,6 +21,11 @@ test('answers are forgiving but not wrong', () => {
   assert.equal(checkAnswer(m('legs'), 'touchdown'), 'code');
   assert.equal(checkAnswer(m('legs'), ''), null);
 });
+test('film answer: any wording with the pool in it counts', () => {
+  const m = MISSIONS.find(x => x.id === 'film');
+  for (const a of ['pool', 'In his swimming pool!', 'under water', 'at the bottom of a pool', 'popcorn']) assert.ok(checkAnswer(m, a), a);
+  for (const a of ['', 'the moon', 'his bedroom']) assert.equal(checkAnswer(m, a), null);
+});
 test('mars time: any real clock time counts, and is kept for Mission Control', () => {
   for (const [a, b] of [['14:05', '14:05'], ['2:05 PM', '14:05'], ['12:10 am', '00:10'], ['1405', '14:05'], ['905', '09:05'], ['14.05.33', '14:05:33'], ['24:39:35', '24:39:35'], ['MTC 7:08', '07:08']]) assert.equal(readTime(a), b);
   for (const a of ['', 'mars', '7', '14:75', '30:10', '15:00 pm']) assert.equal(readTime(a), null);
