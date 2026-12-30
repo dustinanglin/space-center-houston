@@ -10,7 +10,7 @@ export function fakeD1() {
   db.exec(readFileSync(new URL('../schema.sql', import.meta.url), 'utf8'));
   const prep = (sql, args = []) => {
     const named = /\?\d/.test(sql), a = () => named ? [Object.fromEntries(args.map((v, i) => [`?${i + 1}`, v]))] : args;
-    return { bind: (...x) => prep(sql, x), run: async () => ({ meta: { last_row_id: Number(db.prepare(sql).run(...a()).lastInsertRowid) } }),
+    return { bind: (...x) => prep(sql, x), run: async () => { const r = db.prepare(sql).run(...a()); return { meta: { last_row_id: Number(r.lastInsertRowid), changes: Number(r.changes) } }; },
       all: async () => ({ results: db.prepare(sql).all(...a()) }), first: async () => db.prepare(sql).get(...a()) ?? null };
   };
   return { prepare: prep, batch: async l => { for (const s of l) await s.run(); } };

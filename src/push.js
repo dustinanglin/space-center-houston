@@ -45,13 +45,13 @@ export function validSub(s) {
 }
 
 /** Sends to every phone that turned alerts on. Returns one status per phone, or 0 if the service was unreachable. */
-export async function sendPush(db, base, { title, body }) {
+export async function sendPush(db, base, { title, body, at = '' }) {
   const { results } = await db.prepare('SELECT endpoint, p256dh, auth FROM push_subs LIMIT 10').all();
   if (!results.length) return [];
   const { jwk, pub } = await signingKey(db);
   const key = await crypto.subtle.importKey('jwk', jwk, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
   // The "web_push" form lets newer iPhones show the alert even if the page's background script is gone.
-  const message = JSON.stringify({ web_push: 8030, notification: { title, body: body.slice(0, 300), navigate: base + 'control' } });
+  const message = JSON.stringify({ web_push: 8030, notification: { title, body: body.slice(0, 300), navigate: base + 'control' + at } });
   return Promise.all(results.map(async s => {
     try {
       const head = [{ typ: 'JWT', alg: 'ES256' }, { aud: new URL(s.endpoint).origin, exp: Math.floor(Date.now() / 1000) + 43200, sub: base }].map(x => b64u(text(JSON.stringify(x)))).join('.');
@@ -70,8 +70,8 @@ export function news(before, after) {
   const list = s => (s?.log || []).filter(l => l.from === 'CREW' && (!l.photo || l.sent)), id = l => `${l.t}/${l.photo || ''}`;
   const known = new Set(list(before).map(id)), fresh = list(after).filter(l => !known.has(id(l)));
   const ship = after.ship || 'The crew';
-  if (after.phase === 'launched' && before && before.phase !== 'launched') return { title: `${ship} has launched!`, body: 'They escaped the planet. Meet them at the gift shop.' };
+  if (after.phase === 'launched' && before && before.phase !== 'launched') return { title: `${ship} has launched!`, body: 'They escaped the planet. Meet them at the gift shop.', at: `#game=${after.code}` };
   if (!fresh.length) return null;
   const l = fresh[fresh.length - 1];
-  return { title: l.photo ? `New photo from ${ship}` : `Message from ${ship}`, body: (l.text || 'Open Mission Control to see it.') + (fresh.length > 1 ? ` (and ${fresh.length - 1} more)` : '') };
+  return { title: l.photo ? `New photo from ${ship}` : `Message from ${ship}`, body: (l.text || 'Open Mission Control to see it.') + (fresh.length > 1 ? ` (and ${fresh.length - 1} more)` : ''), at: `#game=${after.code}${l.photo ? `&photo=${l.photo}` : ''}` };
 }

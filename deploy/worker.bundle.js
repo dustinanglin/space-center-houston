@@ -45,13 +45,13 @@ function validSub(s) {
 }
 
 /** Sends to every phone that turned alerts on. Returns one status per phone, or 0 if the service was unreachable. */
-async function sendPush(db, base, { title, body }) {
+async function sendPush(db, base, { title, body, at = '' }) {
   const { results } = await db.prepare('SELECT endpoint, p256dh, auth FROM push_subs LIMIT 10').all();
   if (!results.length) return [];
   const { jwk, pub } = await signingKey(db);
   const key = await crypto.subtle.importKey('jwk', jwk, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
   // The "web_push" form lets newer iPhones show the alert even if the page's background script is gone.
-  const message = JSON.stringify({ web_push: 8030, notification: { title, body: body.slice(0, 300), navigate: base + 'control' } });
+  const message = JSON.stringify({ web_push: 8030, notification: { title, body: body.slice(0, 300), navigate: base + 'control' + at } });
   return Promise.all(results.map(async s => {
     try {
       const head = [{ typ: 'JWT', alg: 'ES256' }, { aud: new URL(s.endpoint).origin, exp: Math.floor(Date.now() / 1000) + 43200, sub: base }].map(x => b64u(text(JSON.stringify(x)))).join('.');
@@ -70,10 +70,10 @@ function news(before, after) {
   const list = s => (s?.log || []).filter(l => l.from === 'CREW' && (!l.photo || l.sent)), id = l => `${l.t}/${l.photo || ''}`;
   const known = new Set(list(before).map(id)), fresh = list(after).filter(l => !known.has(id(l)));
   const ship = after.ship || 'The crew';
-  if (after.phase === 'launched' && before && before.phase !== 'launched') return { title: `${ship} has launched!`, body: 'They escaped the planet. Meet them at the gift shop.' };
+  if (after.phase === 'launched' && before && before.phase !== 'launched') return { title: `${ship} has launched!`, body: 'They escaped the planet. Meet them at the gift shop.', at: `#game=${after.code}` };
   if (!fresh.length) return null;
   const l = fresh[fresh.length - 1];
-  return { title: l.photo ? `New photo from ${ship}` : `Message from ${ship}`, body: (l.text || 'Open Mission Control to see it.') + (fresh.length > 1 ? ` (and ${fresh.length - 1} more)` : '') };
+  return { title: l.photo ? `New photo from ${ship}` : `Message from ${ship}`, body: (l.text || 'Open Mission Control to see it.') + (fresh.length > 1 ? ` (and ${fresh.length - 1} more)` : ''), at: `#game=${after.code}${l.photo ? `&photo=${l.photo}` : ''}` };
 }
 
 // The small API that links the players' phone and the Mission Control page.
@@ -103,17 +103,38 @@ async function handleApi(request, env, path, later = p => p) {
     if (!body || typeof body !== 'object') return json({ error: 'bad json' }, 400);
   }
 
+  // Several devices can share one crew code, so every saved state has a version number (sv). A device may only replace
+  // the version it last saw. Otherwise it gets the newer one back, adds its own news to it and tries again.
   if (path === 'sync' && method === 'POST') {
-    const s = body.state;
-    if (!s || !CODE.test(s.code) || s.v !== 1) return json({ error: 'bad state' }, 400);
+    const s = body.state, code = body.code || s?.code;
+    if (!CODE.test(code) || (s && (s.code !== code || s.v !== 1))) return json({ error: 'bad state' }, 400);
     // A phone still holding a deleted game is told so, or it would quietly bring the game back.
-    if ((await flagOf(db, s.code)) === 'deleted') return json({ error: 'deleted' }, 410);
-    const old = await db.prepare('SELECT state FROM games WHERE code = ?').bind(s.code).first();
-    await db.prepare('INSERT INTO games (code, state, created, updated) VALUES (?1, ?2, ?3, ?3) ON CONFLICT(code) DO UPDATE SET state = ?2, updated = ?3').bind(s.code, JSON.stringify(s), now).run();
-    const item = news(old && JSON.parse(old.state), s);
+    if ((await flagOf(db, code)) === 'deleted') return json({ error: 'deleted' }, 410);
+    const read = () => db.prepare('SELECT state FROM games WHERE code = ?').bind(code).first();
+    const row = await read(), old = row && JSON.parse(row.state), at = old?.sv || 0;
+    const stale = state => json({ state, commands: [] });
+    let sv = at;
+    if (body.base === undefined) {
+      // A page opened before versions existed. It may carry on alone, but not overwrite a newer page.
+      if (!s) return json({ error: 'bad state' }, 400);
+      if (at) return json({ error: 'reload the page' }, 409);
+      await db.prepare('INSERT INTO games (code, state, created, updated) VALUES (?1, ?2, ?3, ?3) ON CONFLICT(code) DO UPDATE SET state = ?2, updated = ?3').bind(code, JSON.stringify(s), now).run();
+    } else if (!old) {
+      if (!s) return json({ error: 'not found' }, 404);
+      sv = 1;
+      const r = await db.prepare('INSERT OR IGNORE INTO games (code, state, created, updated) VALUES (?, ?, ?, ?)').bind(code, JSON.stringify({ ...s, sv }), now, now).run();
+      if (!r.meta.changes) return stale(JSON.parse((await read()).state));
+    } else if (body.base !== at) {
+      return stale(old);
+    } else if (s) {
+      sv = at + 1;
+      const r = await db.prepare("UPDATE games SET state = ?, updated = ? WHERE code = ? AND COALESCE(json_extract(state, '$.sv'), 0) = ?").bind(JSON.stringify({ ...s, sv }), now, code, at).run();
+      if (!r.meta.changes) { const n = await read(); return n ? stale(JSON.parse(n.state)) : json({ error: 'not found' }, 404); }
+    } else await db.prepare('UPDATE games SET updated = ? WHERE code = ?').bind(now, code).run();
+    const item = s && news(old, s);
     if (item) later(sendPush(db, new URL(request.url).origin + '/jsc/', item).catch(e => console.error(e)));
-    const { results } = await db.prepare('SELECT id, type, payload FROM commands WHERE code = ? AND id > ? ORDER BY id LIMIT 100').bind(s.code, Number(body.after) || 0).all();
-    return json({ commands: results.map(r => ({ id: r.id, type: r.type, payload: JSON.parse(r.payload) })) });
+    const { results } = await db.prepare('SELECT id, type, payload FROM commands WHERE code = ? AND id > ? ORDER BY id LIMIT 100').bind(code, Number(body.after) || 0).all();
+    return json({ sv, commands: results.map(r => ({ id: r.id, type: r.type, payload: JSON.parse(r.payload) })) });
   }
 
   const re = path.match(/^restore\/([^/]+)$/);
