@@ -17,7 +17,7 @@ function follow(hash) {
 }
 follow(location.hash);
 
-let games = [], now = 0, sel = store.get('game'), problem = '', seenCrew = null, ac, sending = [], alerts = 'checking';
+let games = [], now = 0, sel = store.get('game'), problem = '', seenCrew = null, ac, sending = [], alerts = 'checking', asking = null;
 const game = () => games.find(g => g.code === sel) || games[0];
 const ago = t => { const s = Math.max(0, Math.round((now - t) / 1000)); return s < 60 ? `${s} seconds ago` : s < 3600 ? `${Math.round(s / 60)} min ago` : `${Math.round(s / 3600)} h ago`; };
 function toast(t) { const e = $('#toast'); e.textContent = t; e.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove('on'), 2800); }
@@ -81,11 +81,41 @@ const alertsPanel = () => `<details id="alerts" class="${alerts === 'on' ? 'done
   unsupported: '<p>This browser can\'t show alerts. Keep this page open instead.</p>',
 }[alerts] || '<p>One moment.</p>'}</div></details>`;
 
+// ---------- list of games ----------
+const live = g => now - g.updated < 20000;
+const names = g => esc(g.ship || 'Unnamed ship');
+const partsOf = g => CORE.filter(m => g.parts[m.id]).length;
+function pickGame(code) { sel = code; store.set('game', code); seenCrew = null; asking = null; draw(); refresh(); }
+function confirmBox(what, list) {
+  const open = list.filter(live);
+  return `<div class="sure"><p><b>${what === 'reset' ? `Restart ${names(list[0])}?` : list.length === 1 ? `Delete ${names(list[0])}?` : `Delete these ${list.length} games?`}</b></p>${list.length > 1 ? `<p>${list.map(g => `${names(g)} (${partsOf(g)}/${CORE.length})`).join(', ')}</p>` : ''}
+    ${open.length ? `<p class="stale">${list.length === 1 ? 'This game is open on a phone right now.' : `Open on a phone right now: ${open.map(names).join(', ')}.`}</p>` : ''}
+    <p>${what === 'reset' ? 'They go back to the title screen. Parts, messages and photos are lost.' : 'Progress, messages and photos are gone for good.'}</p>
+    <div class="acts"><button class="btn danger" data-yes>${what === 'reset' ? 'Yes, restart' : 'Yes, delete'}</button><button class="btn plain" data-no>Keep ${list.length > 1 ? 'them' : 'it'}</button></div></div>`;
+}
+function gamesList() {
+  if (!games.length) return '';
+  const loose = games.filter(g => !g.protected), cur = game();
+  return `<h2>All games</h2><p>Protect the real game so it can't be restarted or deleted by mistake.</p>${games.map(g => `<div class="game ${g === cur ? 'cur' : ''}">
+    <p><b>${names(g)}</b> ${g.protected ? '<em>Protected</em>' : ''}${g === cur ? '<em>Showing now</em>' : ''}</p>
+    <p>${esc(g.crew.filter(Boolean).join(' and ') || 'No crew names')}. ${g.phase === 'launched' ? 'Launched' : `${partsOf(g)} of ${CORE.length} parts`}.<br>Started ${new Date(g.created).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}. <span class="${live(g) ? 'live' : ''}">${live(g) ? 'Open now' : `Last open ${ago(g.updated)}`}</span>.<br>Crew code <span class="mono">${g.code}</span></p>
+    ${asking && asking.codes.length === 1 && asking.codes[0] === g.code && !asking.all ? confirmBox(asking.what, [g]) : `<div class="acts">${g === cur ? '' : `<button class="btn plain" data-show="${g.code}">Show this game</button>`}<button class="btn plain" data-protect="${g.code}">${g.protected ? 'Remove protection' : 'Protect'}</button>${g.protected ? '' : `<button class="btn plain" data-ask="reset" data-c="${g.code}">Restart</button><button class="btn plain" data-ask="delete" data-c="${g.code}">Delete</button>`}</div>`}</div>`).join('')}
+    ${asking?.all ? confirmBox('delete', games.filter(g => asking.codes.includes(g.code))) : loose.length > 1 ? `<button class="btn danger" data-ask="all">Delete all ${loose.length} unprotected games</button>` : ''}`;
+}
+async function doAsked() {
+  const { what, codes } = asking; asking = null; let done = 0;
+  try {
+    for (const code of codes) { await (what === 'reset' ? api('command', { code, type: 'reset' }) : api('delete', { code })); done++; }
+    toast(what === 'reset' ? 'Restarted. Their phone returns to the title screen.' : done === 1 ? 'Game deleted' : `${done} games deleted`);
+  } catch { toast(done ? `${done} deleted, then the signal dropped. Try the rest again.` : 'Nothing changed: no signal, or the game is protected.'); }
+  refresh();
+}
+
 let timer;
 async function refresh() {
   clearTimeout(timer);
   if (store.get('key')) {
-    try { const r = await api('games'); games = r.games.map(upgrade); now = r.now; problem = '';
+    try { const r = await api('games?for=' + encodeURIComponent(sel)); games = r.games.map(upgrade); now = r.now; problem = '';
       // Stay on one crew. Without this the page would jump to whichever phone spoke last.
       if (games.length && !games.some(g => g.code === sel)) { sel = games[0].code; store.set('game', sel); seenCrew = null; }
       ping(); }
@@ -150,6 +180,8 @@ function draw() {
     if (games.length > 1) h += `<label>Crew<select id="pick">${games.map(x => `<option value="${x.code}" ${x === g ? 'selected' : ''}>${esc(x.ship || 'Unnamed ship')} (${x.code}), ${ago(x.updated)}</option>`).join('')}</select></label>`;
     if (g) {
       h += `<div class="status"><div><p><b>${esc(g.ship || 'Unnamed ship')}</b>, ${esc(g.crew.filter(Boolean).join(' and ') || 'no crew names')}</p><p class="${fresh ? 'live' : 'stale'}">${fresh ? 'Connected now' : `Last heard ${ago(g.updated)}`}</p><p>${g.phase === 'launched' ? 'They launched! Time for the gift shop.' : g.phase === 'intro' ? 'Watching the intro' : g.queued ? 'Your last order is on its way' : 'Searching for parts'}</p></div><strong>${done}/${CORE.length}</strong></div>`;
+      const other = !fresh && games.find(x => x !== g && live(x));
+      if (other) h += `<div class="need"><h3>Another crew is playing: ${names(other)}</h3><p>You are looking at ${names(g)}, which is not open right now.</p><div class="acts"><button class="btn" data-show="${other.code}">Switch to ${names(other)}</button></div></div>`;
       if (g.alarm) { const s = Math.round((g.alarm.endsAt - Date.now()) / 1000); h += `<div class="need"><h3>Alarm: ${esc(g.alarm.title)}</h3><p>${s > 0 ? `About ${s > 90 ? Math.round(s / 60) + ' min' : Math.ceil(s / 10) * 10 + ' seconds'} left.` : 'Time is up. You can still save them.'} ${g.alarm.sent ? '<b>The crew sent proof.</b>' : ''}</p>${g.alarm.sent ? picture(g, latestPhoto({ log: g.log.filter(l => l.t >= g.alarm.startedAt) }, 'alarm')) : ''}<div class="acts"><button class="btn" data-cmd="alarm-ok">Crisis averted</button><button class="btn ghost" data-cmd="alarm-cancel">Cancel alarm</button></div></div>`; }
       for (const id of Object.keys(g.waiting)) { const m = byId(id); if (m) h += `<div class="need"><h3>Photo to check: ${m.part}</h3><p>${m.task}</p>${picture(g, latestPhoto(g, id))}<div class="acts"><button class="btn" data-cmd="grant" data-m="${id}">Approve photo</button><button class="btn ghost" data-cmd="retry" data-m="${id}">Ask for another</button></div></div>`; }
       for (const id of Object.keys(g.hints)) { const m = byId(id); if (m) h += `<div class="need"><h3>Hint wanted: ${m.part}</h3><p>${m.hint}</p><div class="acts"><button class="btn" data-hint="${id}">Send this hint</button></div></div>`; }
@@ -161,7 +193,7 @@ function draw() {
       <h2>Launch</h2><p>The launch console opens at ${CORE.length} parts. You can also clear them early. Code to text: <span class="mono">${LAUNCH_CODE}</span></p><button class="btn" data-cmd="clear">Clear them for launch now</button><p style="margin-top:14px">To end an alarm by text, send <span class="mono">${ALLCLEAR_CODE}</span>.</p>
       <h2>Send the game to their phone</h2><form data-form="phone" class="row"><input id="phone" type="tel" placeholder="Your phone number" aria-label="Your phone number" value="${esc(store.get('phone'))}"><button class="btn">Save</button></form><p class="small">Messages and photos arrive on this page. Your number is only for the backup text button they can use when the signal is bad. It travels in the link and is never sent to the server.</p>
       <div class="acts"><button class="btn" data-share>Share game link</button></div>
-      ${g ? `<h2>Start over</h2><p>Crew code <span class="mono">${g.code}</span> restores this game on another phone. Both buttons below also delete the photos.</p><div class="acts"><button class="btn plain" data-sure="reset">Restart their game</button><button class="btn plain" data-sure="delete">Remove from this list</button></div>` : ''}`;
+      ${gamesList()}`;
   }
   if (h === last) return;
   // Never redraw under someone who is typing or choosing.
@@ -180,20 +212,20 @@ document.addEventListener('click', async e => {
   const d = b.dataset;
   if ('zoom' in d) b.classList.toggle('full');
   else if (d.cmd) { b.disabled = true; await send(d.cmd, d.m ? { mission: d.m } : {}, d.cmd === 'grant' ? 'Part approved' : d.cmd === 'retry' ? 'Asked for another photo' : 'Sent'); b.disabled = false; }
+  else if (d.show) { pickGame(d.show); scrollTo(0, 0); }
+  else if (d.protect) { const g = games.find(x => x.code === d.protect); try { await api('protect', { code: d.protect, on: !g.protected }); toast(g.protected ? 'Protection removed' : 'Protected'); } catch { toast('No signal. Try again in a moment.'); } refresh(); }
+  else if (d.ask) { asking = d.ask === 'all' ? { what: 'delete', all: true, codes: games.filter(g => !g.protected).map(g => g.code) } : { what: d.ask, codes: [d.c] }; draw(); $('.sure')?.scrollIntoView({ block: 'nearest' }); }
+  else if ('no' in d) { asking = null; draw(); }
+  else if ('yes' in d) { b.disabled = true; await doAsked(); }
   else if (d.alerts) ({ on: alertsOn, off: alertsOff, test: alertsTest })[d.alerts]();
   else if (d.hint) send('msg', { mission: d.hint, text: `Hint for the ${byId(d.hint).part}: ${byId(d.hint).hint}` }, 'Hint sent to their radio');
   else if (d.alarm) send('alarm', { alarm: d.alarm }, 'Alarm triggered');
   else if ('share' in d) {
     const url = playerLink();
     if (navigator.share) navigator.share({ url }).catch(() => {}); else { await navigator.clipboard.writeText(url).catch(() => {}); toast('Link copied'); }
-  } else if (d.sure) {
-    // Two taps, because this wipes progress, messages and photos.
-    if (!d.armed) { d.armed = 1; const t = b.textContent; b.textContent = 'Tap again to confirm'; setTimeout(() => { delete d.armed; b.textContent = t; }, 4000); return; }
-    if (d.sure === 'reset') send('reset', {}, 'Game restarted');
-    else { try { await api('delete', { code: game().code }); toast('Removed'); refresh(); } catch (x) { toast(x.message); } }
   }
 });
-document.addEventListener('change', e => { if (e.target.id === 'pick') { sel = e.target.value; store.set('game', sel); seenCrew = null; e.target.blur(); draw(); } });
+document.addEventListener('change', e => { if (e.target.id === 'pick') { e.target.blur(); pickGame(e.target.value); } });
 document.addEventListener('submit', e => {
   e.preventDefault(); const f = e.target.dataset.form; document.activeElement.blur();
   if (f === 'key') { store.set('key', $('#key').value.trim()); refresh().then(checkAlerts); }

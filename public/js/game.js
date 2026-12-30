@@ -248,7 +248,7 @@ const acts = {
   open(v) { ui.tab = 'parts'; ui.mission = v; ui.flash = ''; render(); $('.page').scrollTop = 0; },
   sent(v) { if (!S.parts[v]) { S.waiting[v] = Date.now(); setTimeout(() => { commit(); sync(); }, 50); } },
   hint(v) { if (askHint(S, v)) { sfx.msg(); commit(); sync(); } },
-  note() { $('#note').innerHTML = ''; acts.tab('radio'); },
+  note() { $('#note').innerHTML = ''; if (S.phase === 'play') acts.tab('radio'); },
   sound() { toggleSound(); render(); },
   'party-ok'() { ui.party = null; showNext(); if (!ui.party) { ui.tab = 'ship'; ui.mission = null; } render(); },
   'alarm-min'() { ui.min = true; stopSiren(); render(); },
@@ -330,7 +330,7 @@ function adopt(theirs) {
   commit(true);
 }
 async function sync() {
-  if (S.phase === 'intro' && !S.ship) return;
+  if (S.phase === 'intro' && !S.ship && !snap) return; // nothing to share until the ship has a name
   if (busy) { again = true; return; }
   busy = true;
   try {
@@ -338,6 +338,7 @@ async function sync() {
     const began = Date.now(), r = await fetchFor(12000, 'api/sync', { method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ code, base: snap ? snap.sv : -1, after: S.lastCmd, ...(fresh ? { state: JSON.parse(text) } : {}) }) });
     if (r.status === 404 && snap) { snap = null; again = true; throw 1; } // the server lost this game, so send all of it
+    if (r.status === 410) { busy = again = false; if (code === S.code) closed(); return; }
     if (!r.ok) throw 0;
     const { commands, sv, state } = await r.json();
     if (code !== S.code) { busy = false; return; }
@@ -362,6 +363,15 @@ async function sync() {
   if (again) { again = false; setTimeout(sync, 150); }
 }
 function fetchFor(ms, url, opt) { const c = new AbortController(), t = setTimeout(() => c.abort(), ms); return fetch(url, { ...opt, signal: c.signal }).finally(() => clearTimeout(t)); }
+
+/** Mission Control deleted this game, so the phone goes back to the title screen with a new crew code. */
+function closed() {
+  // Still in the intro: nothing is lost, so carry on under a new crew code.
+  if (S.phase === 'intro') { S.code = newCode(); S.lastCmd = 0; snap = null; save(); return void setTimeout(sync, 200); }
+  S = newState(newCode()); snap = null; queue.clear(); pics.clear(); stopSiren();
+  Object.assign(ui, { tab: 'ship', mission: null, step: 0, party: null, launch: null, drafts: {}, min: false, flash: '' });
+  document.activeElement?.blur(); commit(); notify('Mission Control closed that game. You can start a new one.');
+}
 
 let uploading = false;
 async function upload() {
