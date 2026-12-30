@@ -169,7 +169,7 @@ const timeNote = p => p?.said ? `<p><b>They entered:</b> ${esc(p.said)} at ${clo
 function missionCard(m, g) {
   const p = g?.parts[m.id], w = g?.waiting[m.id], n = g?.tries[m.id];
   return `<details id="d-${m.id}" class="${p ? 'done' : w ? 'wait' : ''}"><summary><span>${m.part}</span><em>${p ? 'Installed' : w ? 'Photo sent' : n ? `${n} wrong` : m.bonus ? 'Bonus' : 'Not yet'}</em></summary><div class="in">
-    <p><b>${ZONES[m.zone].real}:</b> ${m.find}</p><p>${m.task}</p>${m.time ? timeNote(p) : m.type === 'answer' ? `<p><b>Answer:</b> ${m.answers[0]}</p>` : ''}
+    <p><b>${ZONES[m.zone].real}:</b> ${m.really || m.find}</p><p>${m.task}</p>${m.time ? timeNote(p) : m.type === 'answer' ? `<p><b>Answer:</b> ${m.answers[0]}</p>` : ''}
     <p><b>Hint:</b> ${m.hint}</p><p><b>Code to text if there is no signal:</b> <span class="mono">${m.code}</span></p>
     <div class="acts"><button class="btn plain" data-hint="${m.id}">Send hint</button>${p ? `<button class="btn plain" data-cmd="revoke" data-m="${m.id}">Take back</button>` : `<button class="btn" data-cmd="grant" data-m="${m.id}">Give them this part</button>`}</div></div></details>`;
 }
@@ -187,7 +187,7 @@ function draw() {
       const other = !fresh && games.find(x => x !== g && live(x));
       if (other) h += `<div class="need"><h3>Another crew is playing: ${names(other)}</h3><p>You are looking at ${names(g)}, which is not open right now.</p><div class="acts"><button class="btn" data-show="${other.code}">Switch to ${names(other)}</button></div></div>`;
       if (g.alarm) { const s = Math.round((g.alarm.endsAt - Date.now()) / 1000); h += `<div class="need"><h3>Alarm: ${esc(g.alarm.title)}</h3><p>${s > 0 ? `About ${s > 90 ? Math.round(s / 60) + ' min' : Math.ceil(s / 10) * 10 + ' seconds'} left.` : 'Time is up. You can still save them.'} ${g.alarm.sent ? '<b>The crew sent proof.</b>' : ''}</p>${g.alarm.sent ? picture(g, latestPhoto({ log: g.log.filter(l => l.t >= g.alarm.startedAt) }, 'alarm')) : ''}<div class="acts"><button class="btn" data-cmd="alarm-ok">Crisis averted</button><button class="btn ghost" data-cmd="alarm-cancel">Cancel alarm</button></div></div>`; }
-      for (const id of Object.keys(g.waiting)) { const m = byId(id); if (m) h += `<div class="need"><h3>Photo to check: ${m.part}</h3><p>${m.task}</p>${picture(g, latestPhoto(g, id))}<div class="acts"><button class="btn" data-cmd="grant" data-m="${id}">Approve photo</button><button class="btn ghost" data-cmd="retry" data-m="${id}">Ask for another</button></div></div>`; }
+      for (const id of Object.keys(g.waiting)) { const m = byId(id); if (m) h += `<div class="need"><h3>Photo to check: ${m.part}</h3><p>${m.task}</p>${picture(g, latestPhoto(g, id))}<div class="acts">${m.ratings ? m.ratings.map(([label], i) => `<button class="btn" data-cmd="grant" data-m="${id}" data-rate="${i}">${label}</button>`).join('') : `<button class="btn" data-cmd="grant" data-m="${id}">Approve photo</button>`}<button class="btn ghost" data-cmd="retry" data-m="${id}">Ask for another</button></div></div>`; }
       for (const id of Object.keys(g.hints)) { const m = byId(id); if (m) h += `<div class="need"><h3>Hint wanted: ${m.part}</h3><p>${m.hint}</p><div class="acts"><button class="btn" data-hint="${id}">Send this hint</button></div></div>`; }
       h += alertsPanel() + `<h2>Radio</h2><form data-form="msg"><textarea id="msg" rows="2" maxlength="400" aria-label="Message to the crew" placeholder="Message the crew"></textarea><button class="btn">Send</button></form><div class="chat scroll" id="chat">${chat(g)}</div>`;
     } else h += '<div class="need"><h3>No crew yet</h3><p>Send the game link to their phone. They will appear here once they name the ship.</p></div>' + alertsPanel();
@@ -215,7 +215,7 @@ document.addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b) return;
   const d = b.dataset;
   if ('zoom' in d) b.classList.toggle('full');
-  else if (d.cmd) { b.disabled = true; await send(d.cmd, d.m ? { mission: d.m } : {}, d.cmd === 'grant' ? 'Part approved' : d.cmd === 'retry' ? 'Asked for another photo' : 'Sent'); b.disabled = false; }
+  else if (d.cmd) { b.disabled = true; const m = d.m && byId(d.m); await send(d.cmd, m ? { mission: d.m, ...(d.rate ? { note: m.ratings[d.rate][1] } : {}), ...(d.cmd === 'retry' && m.retry ? { text: m.retry } : {}) } : {}, d.cmd === 'grant' ? 'Part approved' : d.cmd === 'retry' ? 'Asked for another photo' : 'Sent'); b.disabled = false; }
   else if (d.show) { pickGame(d.show); scrollTo(0, 0); }
   else if (d.protect) { const g = games.find(x => x.code === d.protect); try { await api('protect', { code: d.protect, on: !g.protected }); toast(g.protected ? 'Protection removed' : 'Protected'); } catch { toast('No signal. Try again in a moment.'); } refresh(); }
   else if (d.ask) { asking = d.ask === 'all' ? { what: 'delete', all: true, codes: games.filter(g => !g.protected).map(g => g.code) } : { what: d.ask, codes: [d.c] }; draw(); $('.sure')?.scrollIntoView({ block: 'nearest' }); }

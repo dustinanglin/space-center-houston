@@ -8,12 +8,15 @@
 //  accept:        an answer containing any of these words also counts.
 //  names:         any of these words counts, and small typos are fine.
 //  oops:          what a wrong answer says, instead of the usual lines.
+//  really:        what it is, shown only to Mission Control when "find" is a riddle.
+//  ratings:       approve buttons for Mission Control, each with the message it sends.
 //  time: true     any real clock time is accepted, and Mission Control sees what they typed.
 //  slot:          which piece of the ship art appears (see art.js).
 //  bonus: true    is never needed to launch.
 // ============================================================
 
 export const ZONES = {
+  any:    { name: 'Top Secret',            real: 'Anywhere, any time' },
   plaza:  { name: 'The Great Hall',        real: 'Main Plaza' },
   mars:   { name: 'The Red Annex',         real: 'Outpost Mars' },
   iss:    { name: 'The Orbital Archive',   real: 'International Space Station Gallery' },
@@ -185,15 +188,33 @@ export const MISSIONS = [
     fact: 'In 1983, on Challenger, Sally Ride became the first American woman in space. She used the shuttle\'s robot arm to release a satellite and catch it again.',
   },
   {
-    id: 'glove', slot: 'glove', zone: 'star', code: 'FLOATAWAY', type: 'photo',
-    part: 'Runaway Glove',
-    title: 'Catch the runaway glove',
-    story: 'Oops! Long ago, a spaceship opened its door for a walk outside, and something slipped out and drifted away.',
-    where: 'It is somewhere in the Starship Gallery, floating all by itself. That is all our scanner knows. Happy hunting!',
-    find: 'Floating glove, from the Gemini 4 story',
-    task: 'Send Mission Control a photo of a crew member reaching out to "catch" the floating glove. No touching!',
-    hint: 'It fell out of a Gemini spacecraft, the small kind with two seats. Try near one of those, and look up as well as around.',
-    fact: 'It really happened on Gemini 4 in 1965. During the first American spacewalk, Ed White\'s spare glove floated out of the hatch. His crewmate said, "Oops, there goes your glove."',
+    id: 'vest', slot: 'stripes', zone: 'star', code: 'SPARKLE', type: 'photo',
+    part: 'Lucky Glitter Stripes',
+    title: 'Find the lucky charm',
+    story: 'One hero helped crews reach the Moon and never left the ground. Before each flight, somebody at home stitched a new lucky charm. The last Moon mission got the flashiest one of all.',
+    where: 'It is somewhere in the Starship Gallery. It shines like a disco ball and wears the colors of a flag. You could put it on, but no astronaut ever did.',
+    find: 'A very shiny lucky charm',
+    really: 'Gene Kranz\'s sparkly red, white and blue Apollo 17 vest',
+    task: 'When you are sure you have found it, strike your most glamorous pose beside it and send the photo to Mission Control.',
+    hint: 'You are looking for clothing. It is a glittery vest that looks like an American flag, and it belonged to flight director Gene Kranz.',
+    fact: 'Marta Kranz made vests by hand for her husband, flight director Gene Kranz, starting with Gemini 4. He wore this one for Apollo 17, the last Moon landing of the Apollo program.',
+  },
+  {
+    id: 'secret', slot: 'cloak', zone: 'any', code: 'UNDERCOVER', type: 'photo',
+    part: 'Cloaking Device',
+    title: 'Operation Candid Camera',
+    story: 'TOP SECRET. For the crew\'s eyes only. To build a cloaking device, you must prove you can move unseen.',
+    where: 'Anywhere, at any time today. Wait for the perfect moment. Your targets must not suspect a thing!',
+    find: 'Your grandparents',
+    task: 'Secretly take a candid photo of your grandparents. That means they are not looking and don\'t know about it. Mission Control will judge how candid it is. Tell no one!',
+    hint: 'Be patient. The best moment is when they are busy reading a sign or looking up at a rocket. Turn off the flash, and act natural.',
+    fact: 'Mission accomplished, agents. Keep the secret until the ship launches, then show your grandparents the evidence.',
+    ratings: [
+      ['Master spy', 'Candid rating: 10 out of 10. They never suspected a thing. You are master spies!'],
+      ['Pretty sneaky', 'Candid rating: 8 out of 10. Very sneaky work, agents. Cloaking device approved.'],
+      ['Just barely', 'Candid rating: 5 out of 10. We think they heard you giggling, but we will allow it.'],
+    ],
+    retry: 'Candid rating: 1 out of 10. We think they spotted you! Lie low for a while, then try again.',
   },
 
   // ---------- bonus: ship decorations, never required ----------
@@ -274,17 +295,6 @@ export const MISSIONS = [
     fact: 'Real astronauts practice spacewalks underwater too. NASA trains them in a giant pool in Houston, with a full-size copy of space station parts at the bottom.',
   },
   {
-    id: 'vest', slot: 'stripes', zone: 'star', code: 'SPARKLE', type: 'photo', bonus: true,
-    part: 'Lucky Glitter Stripes',
-    title: 'Find the lucky vest',
-    story: 'A legendary flight director wore a new vest for every mission, for luck. The one for the last Moon landing was the flashiest of all.',
-    where: 'Find the sparkly red, white and blue vest on display.',
-    find: 'Gene Kranz\'s Apollo 17 vest',
-    task: 'Strike your most glamorous flight director pose next to the vest, and send the photo to Mission Control.',
-    hint: 'It belonged to Gene Kranz, and it looks like a glittery American flag. Try near the Apollo 17 capsule.',
-    fact: 'Marta Kranz made her husband\'s vests by hand. The tradition began with Gemini 4, the same flight that lost a glove.',
-  },
-  {
     id: 'skylab', slot: 'dummy', zone: 'star', code: 'SAYCHEESE', type: 'photo', bonus: true,
     part: 'Spooky Co-Pilot',
     title: 'Smile for the dummies',
@@ -298,6 +308,8 @@ export const MISSIONS = [
 ];
 
 export const CORE = MISSIONS.filter(m => !m.bonus);
+/** Tasks that were taken out. Games that already had them carry on without them. */
+export const RETIRED = ['glove'];
 export const byId = id => MISSIONS.find(m => m.id === id);
 
 //  kind "photo": crew sends a photo, Mission Control clears it.

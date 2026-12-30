@@ -1,5 +1,5 @@
 // Game rules with no screen or network code, so they can be tested on their own.
-import { MISSIONS, CORE, ALARMS, byId, normalize, checkAnswer, readTime } from './missions.js';
+import { RETIRED, MISSIONS, CORE, ALARMS, byId, normalize, checkAnswer, readTime } from './missions.js';
 
 export const LAUNCH_CODE = 'GOFORLAUNCH';
 export const ALLCLEAR_CODE = 'ALLCLEAR';
@@ -15,7 +15,14 @@ export function newState(code) {
 }
 
 /** Games saved by an earlier version get any fields added since. */
-export const upgrade = s => ({ ...newState(s.code), ...s });
+export function upgrade(s) {
+  const n = { ...newState(s.code), ...s };
+  for (const id of RETIRED) {
+    for (const k of ['parts', 'waiting', 'tries', 'hints']) if (n[k]?.[id]) { n[k] = { ...n[k] }; delete n[k][id]; }
+    n.unseen = n.unseen.filter(x => x !== id);
+  }
+  return n;
+}
 
 export function say(s, text, from = 'MISSION CONTROL', now = Date.now(), extra = {}) {
   s.log.push({ t: now, from, text, ...extra });
@@ -116,7 +123,10 @@ export function applyCommand(s, cmd, now = Date.now()) {
   s.lastCmd = cmd.id;
   const p = cmd.payload || {};
   switch (cmd.type) {
-    case 'grant': return grant(s, p.mission, 'control', now) ? 'part' : null;
+    case 'grant':
+      if (!grant(s, p.mission, 'control', now)) return null;
+      if (p.note) say(s, String(p.note).slice(0, 300), undefined, now);
+      return 'part';
     case 'revoke':
       if (!s.parts[p.mission] && !s.waiting[p.mission]) return null;
       delete s.parts[p.mission]; delete s.waiting[p.mission];

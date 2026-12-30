@@ -10,7 +10,7 @@ const fresh = () => Object.assign(newState('ABCDEF'), { phase: 'play', ship: 'Co
 test('content is complete and codes are unique', () => {
   const codes = [...MISSIONS, ...ALARMS].map(m => m.code);
   assert.equal(new Set(codes).size, codes.length);
-  assert.equal(CORE.length, 14);
+  assert.equal(CORE.length, 15);
   for (const m of MISSIONS) { assert.ok(ZONES[m.zone]); assert.ok(m.hint && m.fact && m.task && m.slot); if (m.type === 'answer' && !m.time) assert.ok(m.answers.length && m.placeholder); }
 });
 test('answers are forgiving but not wrong', () => {
@@ -30,6 +30,17 @@ test('crew patch: any crewmate counts, small typos are fine, Ride does not', () 
   const m = MISSIONS.find(x => x.id === 'sally');
   for (const a of ['Crippen', 'cripen', 'HAUCK', 'Hauk', 'John Fabian', 'Thaggard', 'McBride', 'Mc Bride', 'Scully-Power', 'Ride and Thagard', 'Garneau', 'trailblazer']) assert.ok(checkAnswer(m, a), a);
   for (const a of ['', 'Ride', 'Sally Ride', 'Sally K. Ride', 'Challenger', 'Armstrong', 'NASA', 'bob', 'crew']) assert.equal(checkAnswer(m, a), null, a);
+});
+test('a retired task disappears cleanly from games that had it', () => {
+  const s = fresh(); s.parts.glove = { at: 1, how: 'control' }; s.parts.legs = { at: 1, how: 'code' }; s.waiting.glove = 5; s.hints.glove = 5; s.unseen = ['glove', 'legs'];
+  const u = upgrade(s); assert.deepEqual([Object.keys(u.parts), u.waiting, u.hints, u.unseen], [['legs'], {}, {}, ['legs']]);
+  const m = merge(u, s, null); assert.ok(!m.parts.glove && !m.waiting.glove && m.parts.legs);
+  assert.equal(applyCommand(u, { id: 1, type: 'grant', payload: { mission: 'glove' } }), null);
+});
+test('mission control can send a rating with its approval', () => {
+  const s = fresh();
+  assert.equal(applyCommand(s, { id: 1, type: 'grant', payload: { mission: 'secret', note: '10 out of 10' } }), 'part');
+  assert.equal(s.log.at(-1).text, '10 out of 10'); assert.equal(s.log.at(-1).from, 'MISSION CONTROL');
 });
 test('mars time: any real clock time counts, and is kept for Mission Control', () => {
   for (const [a, b] of [['14:05', '14:05'], ['2:05 PM', '14:05'], ['12:10 am', '00:10'], ['1405', '14:05'], ['905', '09:05'], ['14.05.33', '14:05:33'], ['24:39:35', '24:39:35'], ['MTC 7:08', '07:08']]) assert.equal(readTime(a), b);

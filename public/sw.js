@@ -1,5 +1,5 @@
 // Keeps the game usable with no signal. Bump VERSION when files change.
-const VERSION = 'jsc713-v12';
+const VERSION = 'jsc713-v13';
 const FILES = ['./', 'control', 'css/game.css', 'css/control.css', 'js/game.js', 'js/control.js', 'js/core.js', 'js/missions.js', 'js/art.js', 'js/audio.js', 'js/photos.js', 'fonts/bungee.woff2', 'fonts/barlow-400.woff2', 'fonts/barlow-600.woff2', 'fonts/elite.woff2', 'icon.svg', 'control.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('jsc713-') && k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim())));

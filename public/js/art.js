@@ -29,6 +29,7 @@ export function shipSVG(have, { ghost = true, flame = false, id = 's' } = {}) {
     <clipPath id="${id}c"><path d="${HULL}"/></clipPath>
   </defs>
   ${flame ? `<g class="flame"><path d="M168 440Q200 640 232 440Z" fill="${C.rust}"/><path d="M178 440Q200 580 222 440Z" fill="${C.gold}"/><path d="M188 440Q200 520 212 440Z" fill="#fff8e0"/></g>` : ''}
+  ${has('cloak') ? `<g class="lamp" fill="none" stroke="#7fe3dc"><path d="${HULL}" stroke-width="26" stroke-linejoin="round" opacity=".22"/><path d="${HULL}" stroke-width="14" stroke-linejoin="round" opacity=".4"/></g>` : ''}
   ${has('boosters') ? [96, 276].map(x => `<g><path d="M${x} 330Q${x + 14} 286 ${x + 28} 330V430H${x}Z" fill="url(#${id}r)"/><rect x="${x}" y="352" width="28" height="8" fill="${C.cream}"/><path d="M${x + 4} 430h20l5 14h-30Z" fill="url(#${id}m)"/></g>`).join('') : ''}
   ${has('legs') ? `<g stroke="${C.steel}" stroke-width="7" stroke-linecap="round" fill="none"><path d="M168 398L122 486M232 398L278 486"/><path d="M160 440L190 412M240 440L210 412" stroke-width="4"/></g><g fill="${C.brass}"><rect x="102" y="483" width="38" height="8" rx="4"/><rect x="260" y="483" width="38" height="8" rx="4"/></g>` : g('legs', 'M168 398L122 486H104M232 398L278 486H296')}
   ${has('engine') ? `<g><path d="M174 414H226L240 452H160Z" fill="url(#${id}m)"/><path d="M167 434H233" stroke="${C.ink}" stroke-width="2" opacity=".5"/><ellipse cx="200" cy="452" rx="40" ry="6" fill="${C.ink}"/><ellipse class="pilot" cx="200" cy="452" rx="26" ry="4" fill="${C.gold}"/></g>` : g('engine', 'M174 418H226L240 452H160Z')}
@@ -110,12 +111,11 @@ export function planetScene(have) {
   ${have.has('clock') ? `<g transform="translate(252 546)"><path d="M0 0V-30M-10 0H10" stroke="${C.steel}" stroke-width="4" stroke-linecap="round"/><rect x="-26" y="-52" width="52" height="26" rx="13" fill="${C.brass}" stroke="${C.ink}" stroke-width="1.500"/><circle cx="-13" cy="-39" r="10" fill="#bfe3e0"/><circle cx="13" cy="-39" r="10" fill="#f0a07a"/><path d="M-13 -46v7l5 3M13 -39l-5 -4M13 -39l6 -2" stroke="${C.ink}" stroke-width="2" stroke-linecap="round" fill="none"/></g>` : ''}
   ${have.has('projector') ? `<g transform="translate(326 552)"><path d="M0 -20L-12 4M0 -20L12 4M0 -20V4" stroke="${C.steel}" stroke-width="3" stroke-linecap="round"/><path class="lamp" d="M-16 -30L-46 -44V-14Z" fill="#fff3b0" opacity=".45"/><rect x="-14" y="-38" width="30" height="18" rx="4" fill="${C.rust}" stroke="${C.ink}" stroke-width="1.500"/><path d="M-14 -33l-6 -2v12l6 -2Z" fill="${C.ink}"/><circle cx="-5" cy="-45" r="8" fill="${C.brass}" stroke="${C.ink}" stroke-width="1.500"/><circle cx="11" cy="-45" r="8" fill="${C.brass}" stroke="${C.ink}" stroke-width="1.500"/><circle cx="-5" cy="-45" r="2.500" fill="${C.ink}"/><circle cx="11" cy="-45" r="2.500" fill="${C.ink}"/></g>` : ''}
   ${have.has('dummy') ? `<g transform="translate(203 556)"><path d="M-9 -34h18l2 20h-22Z" fill="#c9b48a"/><path d="M-9 -14h7V0h-7ZM2 -14h7V0H2Z" fill="#a8946c"/><path d="M-9 -32L-15 -14M9 -32L15 -14" stroke="#c9b48a" stroke-width="5" stroke-linecap="round"/><circle cy="-43" r="10" fill="#f0d3b4"/><path d="M-10 -45a10 9 0 0 1 20 0q-10 -5 -20 0" fill="#5a3a22"/><circle cx="-4" cy="-43" r="2.800" fill="#fff"/><circle cx="4" cy="-43" r="2.800" fill="#fff"/><circle cx="-4" cy="-43" r="1.100"/><circle cx="4" cy="-43" r="1.100"/><path d="M-5 -37q5 4 10 0Z" fill="#fff" stroke="${C.ink}" stroke-width=".800"/></g>` : ''}
-  ${have.has('glove') ? `<g transform="translate(66 290) rotate(-18)"><g class="bob"><path d="M-10 18V2L-17 -5a4 4 0 0 1 6 -6L-6 -6V-20a3.500 3.500 0 0 1 7 0a3.500 3.500 0 0 1 7 1a3.500 3.500 0 0 1 6 3V4L11 18Z" fill="#f7f1e1" stroke="${C.ink}" stroke-width="1.500" stroke-linejoin="round"/><path d="M1 -19V-7M8 -18V-7" stroke="${C.ink}" stroke-width="1.200"/><rect x="-12" y="17" width="25" height="7" rx="3" fill="${C.rust}" stroke="${C.ink}" stroke-width="1.500"/></g></g>` : ''}
   <g class="critter"><g transform="translate(0 566)"><ellipse rx="12" ry="9" fill="${C.teal}"/><path d="M-4 -8v-9M4 -8v-9" stroke="${C.teal}" stroke-width="2"/><circle cx="-4" cy="-19" r="4" fill="#fff"/><circle cx="4" cy="-19" r="4" fill="#fff"/><circle cx="-3" cy="-19" r="1.800"/><circle cx="5" cy="-19" r="1.800"/><path d="M-6 8v5M0 9v5M6 8v5" stroke="${C.teal2}" stroke-width="3"/></g></g>
   </svg>`;
 }
 
-export const ALL_SLOTS = new Set(['legs', 'robot', 'power', 'fuel', 'suits', 'shield', 'air', 'compass', 'wings', 'engine', 'patch', 'arm', 'pilot', 'glove']);
+export const ALL_SLOTS = new Set(['legs', 'robot', 'power', 'fuel', 'suits', 'shield', 'air', 'compass', 'wings', 'engine', 'patch', 'arm', 'pilot', 'stripes', 'cloak']);
 
 export function spaceScene({ planet = true, have = ALL_SLOTS, meteors = false, flame = true, y = 0 } = {}) {
   const r = rnd(42); let m = '';
@@ -150,9 +150,9 @@ const I = {
   projector: '<circle cx="16" cy="12" r="8"/><circle cx="33" cy="12" r="8"/><path d="M10 21h28v15H10ZM10 25L3 21v15l7-4M18 36l-4 9M30 36l4 9"/>',
   arm: '<path d="M4 44h16M12 44V32L28 12l12 12M40 24l5 1M40 24l-1 6"/><circle cx="12" cy="32" r="4"/><circle cx="28" cy="12" r="4"/>',
   pilot: '<circle cx="24" cy="25" r="6"/><path d="M18 23Q10 14 2 15q3 6 7 7-1 4 3 5 3 3 7 1M30 23q8-9 16-8-3 6-7 7 1 4-3 5-3 3-7 1"/>',
-  glove: '<path d="M14 38V24L7 17a3 3 0 0 1 5-4l4 4V8a3 3 0 0 1 6 0v9V7a3 3 0 0 1 6 0v10V9a3 3 0 0 1 6 0v17l-3 12ZM13 38h20v6H13Z"/>',
   stripes: '<path d="M14 5l10 12L34 5l6 4-2 34H10L8 9ZM24 17v26M29 24h5M29 31h5M14 24l5 0M14 31h5"/>',
   dummy: '<circle cx="24" cy="18" r="13"/><circle cx="19" cy="17" r="3"/><circle cx="29" cy="17" r="3"/><path d="M18 24q6 5 12 0ZM10 44q2-11 14-11t14 11"/>',
+  cloak: '<path d="M3 20q21-9 42 0M12 17l4-11q8 4 16 0l4 11"/><circle cx="15" cy="31" r="7"/><circle cx="33" cy="31" r="7"/><path d="M22 30q2-2 4 0"/>',
   star: '<path d="M24 4l6 13 14 2-10 10 2 14-12-7-12 7 2-14L4 19l14-2Z"/>',
 };
 export const icon = slot => `<svg viewBox="0 0 48 48" class="ico" aria-hidden="true">${I[slot] || ''}</svg>`;
