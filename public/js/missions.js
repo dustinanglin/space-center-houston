@@ -172,11 +172,11 @@ export const MISSIONS = [
     fact: 'The first crews were just one person in a tiny Mercury capsule. Space shuttle crews usually had five to seven people.',
   },
   {
-    id: 'sally', slot: 'pilot', zone: 'star', code: 'TRAILBLAZER', type: 'answer',
+    id: 'sally', slot: 'pilot', zone: 'iss', code: 'TRAILBLAZER', type: 'answer',
     part: 'Golden Pilot Wings',
     title: 'Meet a trailblazer',
     story: 'This ship needs pilots with courage. One of the bravest explorers in this land left behind a flight suit, and she never flew alone.',
-    where: 'Find the Sally Ride flight suit, then look closely at the space shuttle Challenger patch on it.',
+    where: 'Find the Sally Ride flight suit by the International Space Station exhibit, then look closely at the space shuttle Challenger patch on it.',
     find: 'Sally Ride flight suit with Challenger patch',
     task: 'The names of her crew are stitched around the patch. Enter one name that is not Ride.',
     placeholder: 'A crewmate\'s last name',
@@ -184,7 +184,7 @@ export const MISSIONS = [
     names: ['crippen', 'hauck', 'fabian', 'thagard', 'mcbride', 'sullivan', 'leestma', 'garneau', 'scully', 'power', 'scullypower'],
     oops: 'Not a match. Read the patch again, and pick somebody other than Sally Ride.',
     fallback: 'Hard to read? Send a photo of the patch instead.',
-    hint: 'Look around the edge of the patch for last names. One of them starts with a C. If you can\'t find the suit here, check the spacesuit collection too.',
+    hint: 'Look around the edge of the patch for last names. One of them starts with a C. The suit is by the International Space Station exhibit, not in the Starship Gallery.',
     fact: 'In 1983, on Challenger, Sally Ride became the first American woman in space. She used the shuttle\'s robot arm to release a satellite and catch it again.',
   },
   {
