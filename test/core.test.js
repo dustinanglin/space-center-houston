@@ -10,7 +10,7 @@ const fresh = () => Object.assign(newState('ABCDEF'), { phase: 'play', ship: 'Co
 test('content is complete and codes are unique', () => {
   const codes = [...MISSIONS, ...ALARMS].map(m => m.code);
   assert.equal(new Set(codes).size, codes.length);
-  assert.equal(CORE.length, 12);
+  assert.equal(CORE.length, 14);
   for (const m of MISSIONS) { assert.ok(ZONES[m.zone]); assert.ok(m.hint && m.fact && m.task && m.slot); if (m.type === 'answer' && !m.time) assert.ok(m.answers.length && m.placeholder); }
 });
 test('answers are forgiving but not wrong', () => {
@@ -26,6 +26,11 @@ test('film answer: any wording with the pool in it counts', () => {
   for (const a of ['pool', 'In his swimming pool!', 'under water', 'at the bottom of a pool', 'popcorn']) assert.ok(checkAnswer(m, a), a);
   for (const a of ['', 'the moon', 'his bedroom']) assert.equal(checkAnswer(m, a), null);
 });
+test('crew patch: any crewmate counts, small typos are fine, Ride does not', () => {
+  const m = MISSIONS.find(x => x.id === 'sally');
+  for (const a of ['Crippen', 'cripen', 'HAUCK', 'Hauk', 'John Fabian', 'Thaggard', 'McBride', 'Mc Bride', 'Scully-Power', 'Ride and Thagard', 'Garneau', 'trailblazer']) assert.ok(checkAnswer(m, a), a);
+  for (const a of ['', 'Ride', 'Sally Ride', 'Sally K. Ride', 'Challenger', 'Armstrong', 'NASA', 'bob', 'crew']) assert.equal(checkAnswer(m, a), null, a);
+});
 test('mars time: any real clock time counts, and is kept for Mission Control', () => {
   for (const [a, b] of [['14:05', '14:05'], ['2:05 PM', '14:05'], ['12:10 am', '00:10'], ['1405', '14:05'], ['905', '09:05'], ['14.05.33', '14:05:33'], ['24:39:35', '24:39:35'], ['MTC 7:08', '07:08']]) assert.equal(readTime(a), b);
   for (const a of ['', 'mars', '7', '14:75', '30:10', '15:00 pm']) assert.equal(readTime(a), null);
@@ -39,7 +44,7 @@ test('mars time: any real clock time counts, and is kept for Mission Control', (
 });
 test('every part can be won, then launch opens', () => {
   const s = fresh();
-  for (const m of CORE) { assert.equal(canLaunch(s), false); assert.ok(m.type === 'answer' ? tryAnswer(s, m.id, m.answers[0]) : radioCode(s, m.code) === 'part'); }
+  for (const m of CORE) { assert.equal(canLaunch(s), false); assert.ok(m.type === 'answer' ? tryAnswer(s, m.id, m.names?.[0] || m.answers[0]) : radioCode(s, m.code) === 'part'); }
   assert.equal(coreDone(s), CORE.length); assert.equal(canLaunch(s), true);
 });
 test('commands apply once and in order', () => {

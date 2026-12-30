@@ -294,7 +294,7 @@ document.addEventListener('submit', async e => {
   if (f === 'answer') {
     const id = e.target.dataset.v, v = $('#answer').value; if (!v.trim()) return;
     if (tryAnswer(S, id, v)) { ui.flash = ''; document.activeElement.blur(); }
-    else { ui.flash = byId(id).time ? 'Type it like a clock, such as 14:05.' : byId(id).id === 'film' ? 'Not quite. Think back to his story!' : ['That does not match our scanner. Look again!', 'Not quite. Check the signs nearby.', 'Still no match. Mission Control can help.'][Math.min(2, S.tries[id] - 1)]; sfx.no(); }
+    else { ui.flash = byId(id).time ? 'Type it like a clock, such as 14:05.' : byId(id).oops ? byId(id).oops : ['That does not match our scanner. Look again!', 'Not quite. Check the signs nearby.', 'Still no match. Mission Control can help.'][Math.min(2, S.tries[id] - 1)]; sfx.no(); }
     commit(); sync();
   } else if (f === 'radio') {
     const r = radioCode(S, $('#radio').value); ui.drafts.radio = '';

@@ -6,6 +6,8 @@
 //  answers:       any of these is accepted (case, spaces and punctuation ignored).
 //  code:          the override word Mission Control can text if there is no signal.
 //  accept:        an answer containing any of these words also counts.
+//  names:         any of these words counts, and small typos are fine.
+//  oops:          what a wrong answer says, instead of the usual lines.
 //  time: true     any real clock time is accepted, and Mission Control sees what they typed.
 //  slot:          which piece of the ship art appears (see art.js).
 //  bonus: true    is never needed to launch.
@@ -166,6 +168,33 @@ export const MISSIONS = [
     hint: 'Look for the spacesuit collection, also called the Astronaut Gallery. If you can\'t find it, ask a staff member where the astronaut crew photos are.',
     fact: 'The first crews were just one person in a tiny Mercury capsule. Space shuttle crews usually had five to seven people.',
   },
+  {
+    id: 'sally', slot: 'pilot', zone: 'star', code: 'TRAILBLAZER', type: 'answer',
+    part: 'Golden Pilot Wings',
+    title: 'Meet a trailblazer',
+    story: 'This ship needs pilots with courage. One of the bravest explorers in this land left behind a flight suit, and she never flew alone.',
+    where: 'Find the Sally Ride flight suit, then look closely at the space shuttle Challenger patch on it.',
+    find: 'Sally Ride flight suit with Challenger patch',
+    task: 'The names of her crew are stitched around the patch. Enter one name that is not Ride.',
+    placeholder: 'A crewmate\'s last name',
+    answers: ['Crippen, Hauck, Fabian or Thagard (from her second flight: McBride, Sullivan, Leestma, Garneau or Scully-Power)'],
+    names: ['crippen', 'hauck', 'fabian', 'thagard', 'mcbride', 'sullivan', 'leestma', 'garneau', 'scully', 'power', 'scullypower'],
+    oops: 'Not a match. Read the patch again, and pick somebody other than Sally Ride.',
+    fallback: 'Hard to read? Send a photo of the patch instead.',
+    hint: 'Look around the edge of the patch for last names. One of them starts with a C. If you can\'t find the suit here, check the spacesuit collection too.',
+    fact: 'In 1983, on Challenger, Sally Ride became the first American woman in space. She used the shuttle\'s robot arm to release a satellite and catch it again.',
+  },
+  {
+    id: 'glove', slot: 'glove', zone: 'star', code: 'FLOATAWAY', type: 'photo',
+    part: 'Runaway Glove',
+    title: 'Catch the runaway glove',
+    story: 'Oops! Long ago, a spaceship opened its door for a walk outside, and something slipped out and drifted away.',
+    where: 'It is somewhere in the Starship Gallery, floating all by itself. That is all our scanner knows. Happy hunting!',
+    find: 'Floating glove, from the Gemini 4 story',
+    task: 'Send Mission Control a photo of a crew member reaching out to "catch" the floating glove. No touching!',
+    hint: 'It fell out of a Gemini spacecraft, the small kind with two seats. Try near one of those, and look up as well as around.',
+    fact: 'It really happened on Gemini 4 in 1965. During the first American spacewalk, Ed White\'s spare glove floated out of the hatch. His crewmate said, "Oops, there goes your glove."',
+  },
 
   // ---------- bonus: ship decorations, never required ----------
   {
@@ -239,9 +268,32 @@ export const MISSIONS = [
     task: 'Tom Hanks tells how he pretended to be a spacewalking astronaut when he was a kid. Where did he do it?',
     placeholder: 'Where he pretended',
     answers: ['pool'], accept: ['pool', 'underwater', 'under water', 'in water', 'in the water'],
+    oops: 'Not quite. Think back to his story!',
     fallback: 'Did you miss that part? Send a photo of the crew outside the theater instead.',
     hint: 'He breathed through a garden hose while he did it. Where would you need to do that?',
     fact: 'Real astronauts practice spacewalks underwater too. NASA trains them in a giant pool in Houston, with a full-size copy of space station parts at the bottom.',
+  },
+  {
+    id: 'vest', slot: 'stripes', zone: 'star', code: 'SPARKLE', type: 'photo', bonus: true,
+    part: 'Lucky Glitter Stripes',
+    title: 'Find the lucky vest',
+    story: 'A legendary flight director wore a new vest for every mission, for luck. The one for the last Moon landing was the flashiest of all.',
+    where: 'Find the sparkly red, white and blue vest on display.',
+    find: 'Gene Kranz\'s Apollo 17 vest',
+    task: 'Strike your most glamorous flight director pose next to the vest, and send the photo to Mission Control.',
+    hint: 'It belonged to Gene Kranz, and it looks like a glittery American flag. Try near the Apollo 17 capsule.',
+    fact: 'Marta Kranz made her husband\'s vests by hand. The tradition began with Gemini 4, the same flight that lost a glove.',
+  },
+  {
+    id: 'skylab', slot: 'dummy', zone: 'star', code: 'SAYCHEESE', type: 'photo', bonus: true,
+    part: 'Spooky Co-Pilot',
+    title: 'Smile for the dummies',
+    story: 'Our scanner shows a crew in the old space station. They never blink. They never move. They might like a photo.',
+    where: 'Go inside the huge Skylab trainer and look for its very quiet astronauts.',
+    find: 'Skylab 1-G Trainer',
+    task: 'Take a crew selfie with one of the astronaut dummies in the background. Spooky faces are encouraged.',
+    hint: 'Skylab is the giant round space station you can walk into. Look up, because some of the crew may be floating.',
+    fact: 'Skylab was America\'s first space station. Three crews lived there for a total of 171 days. This trainer is so big that the museum was built around it.',
   },
 ];
 
@@ -285,11 +337,26 @@ export function marsTime(ms = Date.now()) {
   return `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
 }
 
+/** How many letters must change to turn a into b. */
+function typos(a, b) {
+  let row = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= b.length; j++) next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    row = next;
+  }
+  return row[b.length];
+}
+
 export function checkAnswer(m, input) {
   const v = normalize(input);
   if (!v) return null;
   if (v === normalize(m.code)) return 'code';
   if (m.time) return readTime(input) ? 'answer' : null;
+  if (m.names) {
+    const words = [...String(input).split(/[^\p{L}'’]+/u).map(normalize), v].filter(w => w.length > 3 && w !== 'ride');
+    return words.some(w => m.names.some(n => typos(w, n) <= (n.length > 6 ? 2 : 1))) ? 'answer' : null;
+  }
   if (m.accept?.some(a => v.includes(normalize(a)))) return 'answer';
   if (m.type === 'answer' && m.answers.some(a => normalize(a) === v)) return 'answer';
   return null;
